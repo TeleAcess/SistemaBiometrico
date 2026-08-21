@@ -20,6 +20,7 @@ builder.Services.AddScoped<CamaraService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddSingleton<PageHeaderState>();
+builder.Services.AddScoped<AccountService>();
 
 
 

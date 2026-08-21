@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 using SistemaBiometrico.Api.Data;
+using SistemaBiometrico.Api.DTOs;
 using SistemaBiometrico.Api.Endpoints;
 using SistemaBiometrico.Api.Services;
 using System.Text;
@@ -208,6 +209,18 @@ app.MapGet("/camera/frame", [Authorize] async (HttpContext ctx) =>
     return Results.File(ms.ToArray(), "image/jpeg");
 });
 
+// GET /system/config
+app.MapGet("/system/config", [AllowAnonymous] () =>
+{
+    var version = builder.Configuration["System:Version"] ?? "1.0.0";
+    var licencia = builder.Configuration["System:Licencia"];
+    
+    return Results.Ok(new SystemConfigDto(version, licencia));
+})
+.WithName("GetSystemConfig")
+.WithTags("Sistema")
+.WithSummary("Información estática del sistema")
+.Produces<SystemConfigDto>(StatusCodes.Status200OK);
 
 app.Run();
 /*

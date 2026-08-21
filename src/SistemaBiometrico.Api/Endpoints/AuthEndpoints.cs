@@ -213,6 +213,42 @@ public static class AuthEndpoints
         .Produces<object>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized);
 
+        // GET /auth/profile
+        group.MapGet("/profile", [Authorize] async (
+            AppDbContext db,
+            HttpContext httpContext,
+            CancellationToken ct) =>
+        {
+            var userId = httpContext.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            if (string.IsNullOrEmpty(userId) || !int.TryParse(userId, out var id))
+                return Results.Unauthorized();
+
+            var usuario = await db.UsuariosSistema
+                .AsNoTracking()
+                .Include(u => u.RolUsuario)
+                .Include(u => u.Personas)
+                .FirstOrDefaultAsync(u => u.Id == id, ct);
+
+            if (usuario == null)
+                return Results.NotFound();
+
+            var persona = usuario.Personas.FirstOrDefault();
+
+            var profile = new UserProfileDto(
+                Nombre: persona != null ? $"{persona.Nombre} {persona.Apellido}".Trim() : usuario.Usuario,
+                Correo: usuario.Usuario,           // ← Mapeamos el login como correo por ahora
+                Telefono: null,                    // ← No existe en tu ER aún
+                Cargo: usuario.RolUsuario?.Rol ?? "—"
+            );
+
+            return Results.Ok(profile);
+        })
+        .WithName("GetUserProfile")
+        .WithSummary("Obtiene el perfil completo del usuario autenticado")
+        .Produces<UserProfileDto>(StatusCodes.Status200OK)
+        .ProducesProblem(StatusCodes.Status401Unauthorized);
+
+
         // GET /auth/me
         group.MapGet("/me", [Authorize] async (
             AppDbContext db,

@@ -37,13 +37,20 @@
 
 
 @code {
-    private Models.UserProfileDto? usuario;
-    private Models.ConfigInfoDto config = new();
+    private UserProfileDto? usuario;
+    private ConfigInfoDto config = new();
 
-    protected override void OnInitialized()
+    [Inject] private AccountService AccountSvc { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
     {
         Header.Set("Mi cuenta", "Información de contacto del administrador del sistema", "account");
-        //usuario = Data.GetAdmin();
-        //config = Data.GetConfig();
+
+        // Carga paralela de datos reales
+        var profileTask = AccountSvc.GetProfileAsync();
+        var configTask = AccountSvc.GetConfigAsync();
+
+        usuario = await profileTask;
+        config = await configTask ?? new ConfigInfoDto();
     }
 }
