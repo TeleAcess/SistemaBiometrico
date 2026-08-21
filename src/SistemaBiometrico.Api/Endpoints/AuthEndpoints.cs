@@ -236,15 +236,16 @@ public static class AuthEndpoints
 
             var profile = new UserProfileDto(
                 Nombre: persona != null ? $"{persona.Nombre} {persona.Apellido}".Trim() : usuario.Usuario,
-                Correo: usuario.Usuario,           // ← Mapeamos el login como correo por ahora
-                Telefono: null,                    // ← No existe en tu ER aún
-                Cargo: usuario.RolUsuario?.Rol ?? "—"
+                Correo: usuario.Usuario,
+                Telefono: null,
+                Cargo: usuario.RolUsuario?.Rol ?? "—",
+                FechaCreacion: usuario.FechaCreacion.ToString("dd/MM/yyyy HH:mm")
             );
 
             return Results.Ok(profile);
         })
         .WithName("GetUserProfile")
-        .WithSummary("Obtiene el perfil completo del usuario autenticado")
+        .WithSummary("Perfil del usuario autenticado")
         .Produces<UserProfileDto>(StatusCodes.Status200OK)
         .ProducesProblem(StatusCodes.Status401Unauthorized);
 

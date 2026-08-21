@@ -17,7 +17,7 @@ public class AccountService
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AccountService] Error cargando perfil: {ex.Message}");
+            Console.WriteLine($"[AccountService] Error perfil: {ex.Message}");
             return null;
         }
     }
@@ -35,4 +35,17 @@ public class AccountService
             return new ConfigInfoDto();
         }
     }
+
+    public async Task<UserProfileDto?> GetAdminContactAsync()
+{
+    try
+    {
+        return await _http.GetFromJsonAsync<UserProfileDto>("system/admin-contact");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine($"[AccountService] Error admin contact: {ex.Message}");
+        return null;
+    }
+}
 }

@@ -4,7 +4,8 @@ public record UserProfileDto(
     string Nombre,
     string? Correo,
     string? Telefono,
-    string Cargo
+    string Cargo,
+    string FechaCreacion
 );
 
 public record SystemConfigDto(

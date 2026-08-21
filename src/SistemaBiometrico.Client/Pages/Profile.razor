@@ -1,7 +1,6 @@
 ﻿@page "/profile"
-@inject SessionState Session
 @inject PageHeaderState Header
-@inject MockDataService Data
+@inject AccountService AccountSvc
 
 <PageTitle>TeleAccess — Mi perfil</PageTitle>
 
@@ -49,13 +48,18 @@
 </div>
 
 @code {
-    private Models.UserProfileDto? usuario;
-    private Models.UserProfileDto? admin;
+    private UserProfileDto? usuario;
+    private UserProfileDto? admin;
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Header.Set("Mi perfil", "Tu información de cuenta", "profile");
-        usuario = Data.GetUsuarioActual(Session.UsuarioNombre ?? "Usuario");
-        admin = Data.GetAdmin();
+
+        // Carga paralela: perfil del usuario actual + datos del admin de soporte
+        var userTask = AccountSvc.GetProfileAsync();
+        var adminTask = AccountSvc.GetAdminContactAsync();
+
+        usuario = await userTask;
+        admin = await adminTask;
     }
 }

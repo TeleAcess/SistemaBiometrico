@@ -7,4 +7,5 @@ public class UserProfileDto
     public string? Telefono { get; set; }
     public string Cargo { get; set; } = string.Empty;
     public string? FechaCreacion { get; set; }
+    public string? AdminTelefono { get; set; }
 }

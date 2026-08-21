@@ -222,6 +222,38 @@ app.MapGet("/system/config", [AllowAnonymous] () =>
 .WithSummary("Información estática del sistema")
 .Produces<SystemConfigDto>(StatusCodes.Status200OK);
 
+// GET /system/admin-contact
+app.MapGet("/system/admin-contact", [AllowAnonymous] async (AppDbContext db) =>
+{
+    var admin = await db.UsuariosSistema
+        .AsNoTracking()
+        .Include(u => u.RolUsuario)
+        .Include(u => u.Personas)
+        .Where(u => u.RolUsuario.Rol == "Administrador" && u.EstaActivo)
+        .OrderBy(u => u.Id)
+        .FirstOrDefaultAsync();
+
+    if (admin == null)
+    {
+        return Results.Ok(new UserProfileDto(
+            "Administrador", null, null, "Administrador", null));
+    }
+
+    var persona = admin.Personas.FirstOrDefault();
+
+    return Results.Ok(new UserProfileDto(
+        Nombre: persona != null ? $"{persona.Nombre} {persona.Apellido}".Trim() : admin.Usuario,
+        Correo: admin.Usuario,
+        Telefono: null,
+        Cargo: admin.RolUsuario?.Rol ?? "Administrador",
+        FechaCreacion: null
+    ));
+})
+.WithName("GetAdminContact")
+.WithTags("Sistema")
+.WithSummary("Devuelve los datos del administrador principal para contacto de soporte")
+.Produces<UserProfileDto>(StatusCodes.Status200OK);
+
 app.Run();
 /*
 
