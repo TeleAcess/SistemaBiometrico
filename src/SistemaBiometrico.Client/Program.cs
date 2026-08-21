@@ -21,6 +21,7 @@ builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<ProfileService>();
 builder.Services.AddSingleton<PageHeaderState>();
 builder.Services.AddScoped<AccountService>();
+builder.Services.AddScoped<ReportService>();
 
 
 

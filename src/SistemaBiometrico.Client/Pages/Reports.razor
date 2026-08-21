@@ -1,7 +1,8 @@
-﻿@* @page "/reports"
-@inject SessionState Session
+﻿@page "/reports"
 @inject PageHeaderState Header
-@inject MockDataService Data
+@inject AuthService Session
+@inject ReportService ReportSvc
+@inject IJSRuntime JS
 
 <PageTitle>TeleAccess — Reportes</PageTitle>
 
@@ -21,11 +22,11 @@
         </div>
 
         @if (rangoActual == "custom")
-        { //---NO TE OLVIDES DE DESCOMENTAR ESTA FUNCIONALIDAD---
-          <!--<div id="customRange" style="display:flex; gap:12px; margin-bottom:10px;" class="filter-grid">
-        <input type="date" class="select-input" id="startDate" @bind="fechaInicio">
-        <input type="date" class="select-input" id="endDate" @bind="fechaFin">
-      </div>-->
+        { 
+          <div id="customRange" style="display:flex; gap:12px; margin-bottom:10px;" class="filter-grid">
+        <input type="date" class="select-input" id="startDate" @bind="fechaInicio" @bind:format="yyyy-MM-dd">
+        <input type="date" class="select-input" id="endDate" @bind="fechaFin" @bind:format="yyyy-MM-dd">
+      </div>
         }
     </div>
 
@@ -38,21 +39,21 @@
         </p>
 
         <div class="export-grid">
-            <a class="export-card" id="exportPdf" href="@ConstruirUrl("pdf")">
+            <button class="export-card" id="exportPdf" @onclick='() => DescargarReporte("pdf")'>
                 <i class="fa-solid fa-file-pdf" style="color:#DC2626;"></i>
                 <div style="font-weight:700;">PDF</div>
                 <div style="font-size:12px; color:var(--color-text-muted);">Documento imprimible</div>
-            </a>
-            <a class="export-card" id="exportCsv" href="@ConstruirUrl("csv")">
+            </button>
+            <button class="export-card" id="exportCsv" @onclick='() => DescargarReporte("csv")'>
                 <i class="fa-solid fa-file-csv" style="color:#2563EB;"></i>
                 <div style="font-weight:700;">CSV</div>
                 <div style="font-size:12px; color:var(--color-text-muted);">Datos planos</div>
-            </a>
-            <a class="export-card" id="exportExcel" href="@ConstruirUrl("excel")">
+            </button>
+            <button class="export-card" id="exportExcel" @onclick='() => DescargarReporte("excel")'>
                 <i class="fa-solid fa-file-excel" style="color:#16A34A;"></i>
                 <div style="font-weight:700;">Excel</div>
                 <div style="font-size:12px; color:var(--color-text-muted);">Hoja de cálculo</div>
-            </a>
+            </button>
         </div>
     </div>
 
@@ -72,9 +73,9 @@
                     </tr>
                 </thead>
                 <tbody>
-                    @if (Data.GetIncidencias().Count > 0)
+                    @if (incidencias.Count > 0)
                     {
-                        @foreach (var inc in Data.GetIncidencias())
+                        @foreach (var inc in incidencias)
                         {
                             <tr>
                                 <td class="mono">@(inc.Fecha.ToString().Count() >= 16 ? inc.Fecha.ToString()[..16] : inc.Fecha)</td>
@@ -130,7 +131,7 @@ else
                 <label class="form-label">Asunto</label>
                 <select class="select-input" id="asuntoSelect" style="width:100%;" @bind="asunto" required>
                     <option value="" disabled selected>Selecciona un asunto…</option>
-                    @foreach (var a in Data.GetAsuntos())
+                    @foreach (var a in asuntosDisponibles)
                     {
                         <option value="@a">@a</option>
                     }
@@ -155,12 +156,13 @@ else
         </form>
     </div>
 }
-
 @code {
     // ---- Vista admin ----
     private string rangoActual = "month";
-    private string fechaInicio = "";
-    private string fechaFin = "";
+    private DateTime? fechaInicio = null;
+    private DateTime? fechaFin = null;
+    private List<IncidentDto> incidencias = new();
+    private bool cargandoIncidencias = true;
 
     // ---- Vista usuario ----
     private string documento = "";
@@ -170,24 +172,55 @@ else
     private bool mostrarBanner = false;
     private bool envioExitoso = false;
     private string mensajeBanner = "";
+    private List<string> asuntosDisponibles = new();
 
-    protected override void OnInitialized()
+    protected override async Task OnInitializedAsync()
     {
         Header.Set("Reportes",
             Session.IsAdmin ? "Generación de reportes de accesos" : "Reporta un problema con el sistema",
             "reports");
+
+        if (Session.IsAdmin)
+        {
+            incidencias = await ReportSvc.GetIncidentsAsync();
+            cargandoIncidencias = false;
+        }
+        else
+        {
+            asuntosDisponibles = await ReportSvc.GetSubjectsAsync();
+        }
     }
 
     private void CambiarRango(string rango) => rangoActual = rango;
 
-    private string ConstruirUrl(string formato)
+    private async Task DescargarReporte(string formato)
     {
-        var query = $"range={rangoActual}";
-        if (rangoActual == "custom")
+        var bytes = await ReportSvc.DownloadReportAsync(
+            formato,
+            rangoActual,
+            fechaInicio?.ToString("yyyy-MM-dd"),
+            fechaFin?.ToString("yyyy-MM-dd"));
+        if (bytes == null || bytes.Length == 0)
         {
-            query += $"&start={fechaInicio}&end={fechaFin}";
+            mensajeBanner = "No se pudo generar el reporte. Verifica que haya datos en el rango seleccionado.";
+            mostrarBanner = true;
+            envioExitoso = false;
+            return;
         }
-        return $"/reports/export/{formato}?{query}";
+
+        var ext = formato switch { "pdf" => "pdf", "csv" => "csv", "excel" => "xlsx", _ => "bin" };
+        var mime = formato switch
+        {
+            "pdf" => "application/pdf",
+            "csv" => "text/csv",
+            "excel" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            _ => "application/octet-stream"
+        };
+
+        var base64 = Convert.ToBase64String(bytes);
+        var filename = $"reporte_accesos_{DateTime.Now:yyyyMMdd_HHmmss}.{ext}";
+
+        await JS.InvokeVoidAsync("teleAccessInterop.downloadFileBytes", filename, base64, mime);
     }
 
     private async Task EnviarReporte()
@@ -196,10 +229,10 @@ else
             return;
 
         enviando = true;
+        mostrarBanner = false;
         StateHasChanged();
-        await Task.Delay(1); // deja pintar el estado "Enviando…", igual que la llamada fetch original
 
-        var (ok, error) = Data.RegistrarIncidencia(documento.Trim(), asunto, mensaje.Trim());
+        var ok = await ReportSvc.CreateIncidentAsync(documento.Trim(), asunto, mensaje.Trim());
 
         mostrarBanner = true;
         envioExitoso = ok;
@@ -211,10 +244,9 @@ else
         }
         else
         {
-            mensajeBanner = error ?? "No se pudo enviar el reporte.";
+            mensajeBanner = "No se pudo enviar el reporte. Verifica que tu identificación esté registrada.";
         }
 
         enviando = false;
     }
 }
- *@

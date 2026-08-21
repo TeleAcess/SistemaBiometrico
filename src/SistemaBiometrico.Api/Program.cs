@@ -173,6 +173,7 @@ using (var scope = app.Services.CreateScope())
 //---Registramos los endpoints---
 app.MapAuthEndpoints();
 app.MapDashboardEndpoints();
+app.MapReportEndpoints();
 
 // Health check (sin .WithOpenApi() — obsoleto en .NET 10)
 app.MapGet("/health", [AllowAnonymous] () => Results.Ok(new
