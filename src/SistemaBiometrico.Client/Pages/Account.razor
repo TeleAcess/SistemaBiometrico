@@ -1,0 +1,49 @@
+﻿@page "/account"
+@inject PageHeaderState Header
+
+
+<PageTitle>TeleAccess — Mi cuenta</PageTitle>
+
+<div class="panel account-card">
+    <div class="account-avatar scan-frame">
+        <i class="fa-solid fa-user-shield"></i>
+    </div>
+
+    <div class="info-row">
+        <span class="k">Nombre del propietario</span>
+        <span class="v">@(usuario?.Nombre ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Correo electrónico</span>
+        <span class="v">@(usuario?.Correo ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Teléfono</span>
+        <span class="v">@(usuario?.Telefono ?? "No registrado")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Cargo</span>
+        <span class="v">@(usuario?.Cargo ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Versión del sistema</span>
+        <span class="v mono">@config.Version</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Número de licencia</span>
+        <span class="v mono">@(config.Licencia ?? "—")</span>
+    </div>
+</div>
+
+
+@code {
+    private Models.UserProfileDto? usuario;
+    private Models.ConfigInfoDto config = new();
+
+    protected override void OnInitialized()
+    {
+        Header.Set("Mi cuenta", "Información de contacto del administrador del sistema", "account");
+        //usuario = Data.GetAdmin();
+        //config = Data.GetConfig();
+    }
+}

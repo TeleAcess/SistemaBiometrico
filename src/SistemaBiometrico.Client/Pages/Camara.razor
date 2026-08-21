@@ -1,0 +1,144 @@
+﻿@page "/camera"
+@inject PageHeaderState Header
+
+@implements IDisposable
+
+<PageTitle>TeleAccess — Cámara</PageTitle>
+
+<div class="camera-layout">
+
+    <div>
+        <div class="camera-view">
+            <div class="rec-dot"><span class="dot"></span> EN VIVO</div>
+    
+    @if (camaraConectada && !string.IsNullOrEmpty(frameDataUrl))
+    {
+        <img src="@frameDataUrl" 
+             style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover;" 
+             alt="Cámara en vivo" />
+    }
+    else
+    {
+        <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; background:#1a1a2e; flex-direction:column; gap:8px;">
+            <i class="fa-solid fa-video-slash" style="font-size:32px; opacity:0.5;"></i>
+            <span style="font-size:14px; opacity:0.7;">Cámara no disponible</span>
+        </div>
+    }
+        </div>
+
+        <div class="result-banner @bannerClase" id="resultBanner">
+            @if (bannerClase == "pending")
+            {
+                <text><i class="fa-solid fa-hourglass-half"></i> Esperando reconocimiento…</text>
+            }
+            else if (bannerClase == "allowed")
+            {
+                <text><i class="fa-solid fa-circle-check"></i> Acceso permitido</text>
+            }
+            else
+            {
+                <text><i class="fa-solid fa-circle-xmark"></i> Acceso denegado</text>
+            }
+        </div>
+    </div>
+
+    <div>
+        <div class="panel status-list">
+            <div class="panel-header"><div class="panel-title">Estado del sistema</div></div>
+
+            <div class="status-row">
+                <span class="label">Estado de la cámara</span>
+                <span class="badge badge-success"><i class="fa-solid fa-circle" style="font-size:6px;"></i> Activa</span>
+            </div>
+            <div class="status-row">
+                <span class="label">Estado del reconocimiento</span>
+                <span class="badge badge-gray" id="recogStatus">@recogStatus</span>
+            </div>
+            <div class="status-row">
+                <span class="label">Persona detectada</span>
+                <span class="v mono" id="personaDetectada">@personaDetectada</span>
+            </div>
+            <div class="status-row">
+                <span class="label">Hora</span>
+                <span class="v mono" id="horaActual">@horaActual</span>
+            </div>
+            <div class="status-row">
+                <span class="label">Fecha</span>
+                <span class="v mono" id="fechaActual">@fechaActual</span>
+            </div>
+        </div>
+    </div>
+
+</div>
+
+@code {
+    private string horaActual = "—";
+    private string fechaActual = "—";
+    private string recogStatus = "En espera";
+    private string personaDetectada = "—";
+    private string bannerClase = "pending";
+    private string frameDataUrl = "";
+    private bool camaraConectada = false;
+
+    private Timer? relojTimer;
+    private Timer? frameTimer;
+    private CancellationTokenSource? cts;
+
+    [Inject] private HttpClient Http { get; set; } = default!;
+    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        Header.Set("Cámara", "Reconocimiento facial en tiempo real", "camera");
+
+        ActualizarReloj();
+        relojTimer = new Timer(_ =>
+        {
+            ActualizarReloj();
+            InvokeAsync(StateHasChanged);
+        }, null, 0, 1000);
+
+        // Iniciar loop de frames
+        cts = new CancellationTokenSource();
+        frameTimer = new Timer(async _ =>
+        {
+            await LeerFrameAsync(cts.Token);
+        }, null, 0, 300); // ~3 fps, fluido y ligero
+    }
+
+    private void ActualizarReloj()
+    {
+        var now = DateTime.Now;
+        horaActual = now.ToString("HH:mm:ss");
+        fechaActual = now.ToString("dd/MM/yyyy");
+    }
+
+    private async Task LeerFrameAsync(CancellationToken ct)
+    {
+        try
+        {
+            // El HttpClient ya tiene el Bearer gracias a AuthService
+            var bytes = await Http.GetByteArrayAsync($"camera/frame?nocache={DateTime.UtcNow.Ticks}", ct);
+            
+            var base64 = Convert.ToBase64String(bytes);
+            frameDataUrl = $"data:image/jpeg;base64,{base64}";
+            camaraConectada = true;
+        }
+        catch (Exception ex)
+        {
+            camaraConectada = false;
+            frameDataUrl = "";
+            Console.WriteLine($"[Camera] {ex.Message}");
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        cts?.Cancel();
+        relojTimer?.Dispose();
+        frameTimer?.Dispose();
+        cts?.Dispose();
+    }
+}

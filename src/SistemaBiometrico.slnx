@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/AI Engine/">
+    <File Path="../docs-and-ai/ReconocimientoFacialIA/main.py" />
+    <File Path="../docs-and-ai/ReconocimientoFacialIA/pytest.ini" />
+    <File Path="../docs-and-ai/ReconocimientoFacialIA/README.md" />
+    <File Path="../docs-and-ai/ReconocimientoFacialIA/requirements-base.txt" />
+    <File Path="../docs-and-ai/ReconocimientoFacialIA/requirements.txt" />
+  </Folder>
+  <Project Path="../src/SistemaBiometrico.Client/Application.csproj" />
+  <Project Path="SistemaBiometrico.Api/SistemaBiometrico.Api.csproj" />
+</Solution>

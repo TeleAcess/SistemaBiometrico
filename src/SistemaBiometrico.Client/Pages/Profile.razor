@@ -1,0 +1,62 @@
+﻿@* @page "/profile"
+@inject SessionState Session
+@inject PageHeaderState Header
+@inject MockDataService Data
+
+<PageTitle>TeleAccess — Mi perfil</PageTitle>
+
+<div class="panel account-card">
+    <div class="account-avatar scan-frame">
+        <i class="fa-solid fa-user"></i>
+    </div>
+
+    <div class="info-row">
+        <span class="k">Nombre</span>
+        <span class="v">@(usuario?.Nombre ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Correo electrónico</span>
+        <span class="v">@(usuario?.Correo ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Cargo</span>
+        <span class="v">@(usuario?.Cargo ?? "Usuario")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Cuenta creada</span>
+        <span class="v mono">@(usuario?.FechaCreacion?.Length >= 10 ? usuario.FechaCreacion[..10] : "—")</span>
+    </div>
+</div>
+
+<div class="panel account-card">
+    <div class="panel-header"><div class="panel-title">Contacto de soporte</div></div>
+    <p style="font-size:12.5px; color:var(--color-text-muted); margin-top:-8px;">
+        Si tienes un problema con el sistema, puedes escribir directamente al
+        administrador o usar la pestaña <strong>Reportes</strong> del menú.
+    </p>
+    <div class="info-row">
+        <span class="k">Administrador</span>
+        <span class="v">@(admin?.Nombre ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Correo</span>
+        <span class="v">@(admin?.Correo ?? "—")</span>
+    </div>
+    <div class="info-row">
+        <span class="k">Teléfono</span>
+        <span class="v">@(admin?.AdminTelefono?? "No registrado")</span>
+    </div>
+</div>
+
+@code {
+    private Models.UserProfileDto? usuario;
+    private Models.UserProfileDto? admin;
+
+    protected override void OnInitialized()
+    {
+        Header.Set("Mi perfil", "Tu información de cuenta", "profile");
+        usuario = Data.GetUsuarioActual(Session.UsuarioNombre ?? "Usuario");
+        admin = Data.GetAdmin();
+    }
+}
+ *@

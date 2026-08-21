@@ -1,0 +1,126 @@
+﻿@* @page "/security"
+@inject PageHeaderState Header
+@inject MockDataService Data
+@inject IJSRuntime JS
+
+<PageTitle>TeleAccess — Seguridad</PageTitle>
+
+<div class="panel">
+    <div class="panel-header">
+        <div class="panel-title">Personas registradas</div>
+        <button class="btn btn-primary btn-sm" id="openAddPerson" @onclick="AbrirAgregarPersona"><i class="fa-solid fa-user-plus"></i> Añadir persona</button>
+    </div>
+
+    <div class="table-toolbar">
+        <input type="text" class="search-input" id="searchInput" placeholder="Buscar por nombre o documento…" @bind="busqueda" @bind:event="oninput">
+        <select class="select-input" id="statusFilter" @bind="filtroEstado">
+            <option value="">Todos los estados</option>
+            <option value="Activo">Activo</option>
+            <option value="Inactivo">Inactivo</option>
+        </select>
+        <button class="btn btn-outline btn-sm" id="exportBtn" @onclick="ExportarCsv"><i class="fa-solid fa-download"></i> Exportar</button>
+    </div>
+
+    <div style="overflow-x:auto;">
+        <table class="data-table" id="peopleTable">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Nombre</th>
+                    <th>Fecha de registro</th>
+                    <th>Último acceso</th>
+                    <th>Cantidad de accesos</th>
+                    <th>Estado</th>
+                    <th>Observación</th>
+                </tr>
+            </thead>
+            <tbody>
+                @if (Data.GetPersonas().Count > 0)
+                {
+                    @foreach (var p in PersonasFiltradas())
+                    {
+                        <tr>
+                            <td class="mono">@p.Id.ToString("000")</td>
+                            <td>@p.Nombre</td>
+                            <td class="mono">@(p.FechaRegistro?.Length >= 10 ? p.FechaRegistro[..10] : "—")</td>
+                            <td class="mono">@(p.UltimoAcceso ?? "Sin registro")</td>
+                            <td class="mono">@p.CantidadAccesos</td>
+                            <td>
+                                @if (p.Estado == "Activo")
+                                {
+                                    <span class="badge badge-success">Activo</span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-gray">Inactivo</span>
+                                }
+                            </td>
+                            <td>@(p.Observacion ?? "—")</td>
+                        </tr>
+                    }
+                }
+                else
+                {
+                    <tr><td colspan="7" style="text-align:center; color:var(--color-text-muted);">No hay personas registradas todavía.</td></tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@code {
+    private string busqueda = "";
+    private string filtroEstado = "";
+
+    protected override void OnInitialized()
+    {
+        Header.Set("Seguridad", "Personas registradas para reconocimiento facial", "security");
+    }
+
+    private IEnumerable<Models.PersonaDto> PersonasFiltradas()
+    {
+        var query = busqueda.Trim().ToLowerInvariant();
+        return Data.GetPersonas().Where(p =>
+            (string.IsNullOrEmpty(query) ||
+                p.Nombre.ToLowerInvariant().Contains(query) ||
+                (p.Documento ?? "").ToLowerInvariant().Contains(query)) &&
+            (string.IsNullOrEmpty(filtroEstado) || p.Estado == filtroEstado));
+    }
+
+    private async Task ExportarCsv()
+    {
+        var headers = new[] { "ID", "Nombsre", "Fecha de registro", "Último acceso", "Cantidad de accesos", "Estado", "Observación" };
+        var lines = new List<string> { string.Join(",", headers) };
+
+        foreach (var p in PersonasFiltradas())
+        {
+            var cells = new[]
+            {
+                p.Id.ToString("000"),
+                p.Nombre,
+                p.FechaRegistro?.Length >= 10 ? p.FechaRegistro[..10] : "—",
+                p.UltimoAcceso ?? "Sin registro",
+                p.CantidadAccesos.ToString(),
+                p.Estado,
+                p.Observacion ?? "—"
+            }.Select(v => $"\"{v.Replace("\"", "\"\"")}\"");
+            lines.Add(string.Join(",", cells));
+        }
+
+        var csv = string.Join("\n", lines);
+        var filename = $"seguridad_teleaccess_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.csv";
+        await JS.InvokeVoidAsync("teleAccessInterop.downloadFile", filename, csv, "text/csv");
+    }
+
+    private async Task AbrirAgregarPersona()
+    {
+        var nombre = await JS.InvokeAsync<string?>("teleAccessInterop.prompt", "Nombre completo de la persona:");
+        if (string.IsNullOrEmpty(nombre)) return;
+
+        var documento = await JS.InvokeAsync<string?>("teleAccessInterop.prompt", "Número de documento (opcional):") ?? "";
+
+        Data.AgregarPersona(nombre, documento);
+        StateHasChanged();
+    }
+}
+ *@

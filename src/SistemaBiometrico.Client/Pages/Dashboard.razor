@@ -1,0 +1,180 @@
+﻿@page "/dashboard"
+@inject PageHeaderState Header
+@inject DashboardService Data
+@inject IJSRuntime JS
+@inject AuthService Session
+
+<PageTitle>TeleAccess — Dashboard</PageTitle>
+
+<div class="stat-grid">
+    <div class="stat-card">
+        <div class="stat-icon icon-pink"><i class="fa-solid fa-fingerprint"></i></div>
+        <div class="stat-value mono">@stats.Total</div>
+        <div class="stat-label">Total de reconocimientos</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon icon-green"><i class="fa-solid fa-circle-check"></i></div>
+        <div class="stat-value mono">@stats.Exitosos</div>
+        <div class="stat-label">Accesos exitosos</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon icon-red"><i class="fa-solid fa-circle-xmark"></i></div>
+        <div class="stat-value mono">@stats.Denegados</div>
+        <div class="stat-label">Accesos denegados</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon icon-gray"><i class="fa-solid fa-user-secret"></i></div>
+        <div class="stat-value mono">@stats.Desconocidos</div>
+        <div class="stat-label">Personas desconocidas</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon icon-amber"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <div class="stat-value mono">@stats.Fallidos</div>
+        <div class="stat-label">Intentos fallidos</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-icon icon-blue"><i class="fa-solid fa-stopwatch"></i></div>
+        <div class="stat-value mono">@stats.TiempoProm ms</div>
+        <div class="stat-label">Tiempo promedio</div>
+    </div>
+</div>
+
+@if (Session.IsAdmin)
+{
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Actividad de reconocimiento</div>
+            <div class="range-tabs" id="rangeTabs">
+                <button class="range-tab @(rangoActual == "today" ? "active" : "")" @onclick='() => CambiarRango("today")'>Hoy</button>
+                <button class="range-tab @(rangoActual == "week" ? "active" : "")" @onclick='() => CambiarRango("week")'>Semana</button>
+                <button class="range-tab @(rangoActual == "month" ? "active" : "")" @onclick='() => CambiarRango("month")'>Mes</button>
+                <button class="range-tab @(rangoActual == "year" ? "active" : "")" @onclick='() => CambiarRango("year")'>Año</button>
+            </div>
+        </div>
+        <div class="chart-container">
+            <canvas id="activityChart"></canvas>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Historial reciente</div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Hora</th>
+                        <th>Nombre</th>
+                        <th>Resultado</th>
+                        <th>Tiempo</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (historial.Count > 0)
+                    {
+                        @foreach (var h in historial)
+                        {
+                            <tr>
+                                <td class="mono">@h.Fecha</td>
+                                <td class="mono">@h.Hora</td>
+                                <td>@h.Nombre</td>
+                                <td>
+                                    @if (h.Resultado == "Permitido")
+                                    {
+                                        <span class="badge badge-success"><i class="fa-solid fa-check"></i> Permitido</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge badge-danger"><i class="fa-solid fa-xmark"></i> Denegado</span>
+                                    }
+                                </td>
+                                <td class="mono">@h.TiempoMs ms</td>
+                                <td><span class="badge badge-gray">Procesado</span></td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="6" style="text-align:center; color:var(--color-text-muted);">Aún no hay registros de reconocimiento.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    private Models.EstadisticasDto stats = new();
+    private List<Models.HistorialItemDto> historial = new();
+    private string rangoActual = "week";
+    private bool jsReady = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Header.Set("Dashboard", "Resumen general del sistema de reconocimiento facial", "dashboard");
+
+            // Carga paralela de datos reales desde SQLite
+            var statsTask = Data.GetEstadisticasAsync();
+            var historyTask = Data.GetHistorialAsync();
+
+            stats = await statsTask ?? new Models.EstadisticasDto();
+            historial = await historyTask ?? new List<Models.HistorialItemDto>();
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Dashboard] Error cargando datos: {ex.Message}");
+            stats = new Models.EstadisticasDto();
+            historial = new List<Models.HistorialItemDto>();
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && Session.IsAdmin)
+        {
+            try
+            {
+                jsReady = true;
+                await RenderizarGrafico(rangoActual);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine($"[Dashboard] Error renderizando gráfico: {ex.Message}");
+            }
+        }
+    }
+
+    private async Task CambiarRango(string rango)
+    {
+        rangoActual = rango;
+        if (jsReady && Session.IsAdmin)
+        {
+            await RenderizarGrafico(rango);
+        }
+    }
+
+    private async Task RenderizarGrafico(string rango)
+    {
+        try
+        {
+            var data = await Data.GetEstadisticasChartAsync(rango);
+            if (data?.Labels != null && data.Labels.Length > 0)
+            {
+                await JS.InvokeVoidAsync("teleAccessInterop.renderActivityChart",
+                    "activityChart",
+                    data.Labels,
+                    data.Exitosos,
+                    data.Denegados);
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Dashboard] Error en RenderizarGrafico: {ex.Message}");
+        }
+    }
+}

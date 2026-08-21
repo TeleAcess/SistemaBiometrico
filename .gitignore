@@ -1,0 +1,23 @@
+# Visual Studio / VS Code
+.vs/
+.vscode/
+*.user
+*.suo
+
+# Compilación y artefactos
+bin/
+obj/
+publish/
+
+# Archivos estáticos generados
+wwwroot/_framework/
+
+# Bases de datos SQLite locales y temporales
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+
+# Archivos de configuración de entorno local
+appsettings.Development.json
+appsettings.Local.json

@@ -1,0 +1,220 @@
+﻿@* @page "/reports"
+@inject SessionState Session
+@inject PageHeaderState Header
+@inject MockDataService Data
+
+<PageTitle>TeleAccess — Reportes</PageTitle>
+
+@if (Session.IsAdmin)
+{
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Rango del reporte</div>
+        </div>
+
+        <div class="filter-grid" id="filterGrid">
+            <button class="btn btn-sm @(rangoActual == "today" ? "btn-primary" : "btn-outline")" @onclick='() => CambiarRango("today")'>Hoy</button>
+            <button class="btn btn-sm @(rangoActual == "week" ? "btn-primary" : "btn-outline")" @onclick='() => CambiarRango("week")'>Semana</button>
+            <button class="btn btn-sm @(rangoActual == "month" ? "btn-primary" : "btn-outline")" @onclick='() => CambiarRango("month")'>Mes</button>
+            <button class="btn btn-sm @(rangoActual == "year" ? "btn-primary" : "btn-outline")" @onclick='() => CambiarRango("year")'>Año</button>
+            <button class="btn btn-sm @(rangoActual == "custom" ? "btn-primary" : "btn-outline")" @onclick='() => CambiarRango("custom")'>Personalizado</button>
+        </div>
+
+        @if (rangoActual == "custom")
+        { //---NO TE OLVIDES DE DESCOMENTAR ESTA FUNCIONALIDAD---
+          <!--<div id="customRange" style="display:flex; gap:12px; margin-bottom:10px;" class="filter-grid">
+        <input type="date" class="select-input" id="startDate" @bind="fechaInicio">
+        <input type="date" class="select-input" id="endDate" @bind="fechaFin">
+      </div>-->
+        }
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Generar reporte</div>
+        </div>
+        <p style="font-size:13px; color:var(--color-text-muted); margin-top:-6px;">
+            El reporte incluye fecha, hora, usuario, resultado y observaciones del rango seleccionado.
+        </p>
+
+        <div class="export-grid">
+            <a class="export-card" id="exportPdf" href="@ConstruirUrl("pdf")">
+                <i class="fa-solid fa-file-pdf" style="color:#DC2626;"></i>
+                <div style="font-weight:700;">PDF</div>
+                <div style="font-size:12px; color:var(--color-text-muted);">Documento imprimible</div>
+            </a>
+            <a class="export-card" id="exportCsv" href="@ConstruirUrl("csv")">
+                <i class="fa-solid fa-file-csv" style="color:#2563EB;"></i>
+                <div style="font-weight:700;">CSV</div>
+                <div style="font-size:12px; color:var(--color-text-muted);">Datos planos</div>
+            </a>
+            <a class="export-card" id="exportExcel" href="@ConstruirUrl("excel")">
+                <i class="fa-solid fa-file-excel" style="color:#16A34A;"></i>
+                <div style="font-weight:700;">Excel</div>
+                <div style="font-size:12px; color:var(--color-text-muted);">Hoja de cálculo</div>
+            </a>
+        </div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Incidencias reportadas por usuarios</div>
+        </div>
+        <div style="overflow-x:auto;">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>Fecha</th>
+                        <th>Usuario</th>
+                        <th>Documento</th>
+                        <th>Asunto</th>
+                        <th>Mensaje</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @if (Data.GetIncidencias().Count > 0)
+                    {
+                        @foreach (var inc in Data.GetIncidencias())
+                        {
+                            <tr>
+                                <td class="mono">@(inc.Fecha.ToString().Count() >= 16 ? inc.Fecha.ToString()[..16] : inc.Fecha)</td>
+                                <td>@inc.UsuarioNombre</td>
+                                <td class="mono">@(inc.Documento ?? "—")</td>
+                                <td>@inc.Asunto</td>
+                                <td style="max-width:320px;">@inc.Mensaje</td>
+                            </tr>
+                        }
+                    }
+                    else
+                    {
+                        <tr><td colspan="5" style="text-align:center; color:var(--color-text-muted);">No se han recibido incidencias todavía.</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+else
+{
+    <div class="panel" style="max-width: 620px;">
+        <div class="panel-header">
+            <div class="panel-title">Enviar reporte de incidencia</div>
+        </div>
+        <p style="font-size:12.5px; color:var(--color-text-muted); margin-top:-10px;">
+            Tu reporte quedará guardado en el sistema y el administrador podrá verlo
+            directamente desde su panel. Solo se puede enviar si tu número de
+            identificación ya está registrado en TeleAccess.
+        </p>
+
+        @if (mostrarBanner)
+        {
+            <div class="@(envioExitoso ? "success-banner" : "error-banner")" id="reportBanner">
+                @if (envioExitoso)
+                {
+                    <text><i class="fa-solid fa-circle-check"></i> Tu reporte fue guardado correctamente. El administrador podrá verlo.</text>
+                }
+                else
+                {
+                    <text><i class="fa-solid fa-triangle-exclamation"></i> @mensajeBanner</text>
+                }
+            </div>
+        }
+
+        <form id="reportForm" @onsubmit="EnviarReporte" @onsubmit:preventDefault="true">
+            <div class="form-group">
+                <label class="form-label">Número de identificación</label>
+                <input type="text" class="form-input" id="documentoInput" placeholder="Ej: 0102030405" @bind="documento" @bind:event="oninput" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Asunto</label>
+                <select class="select-input" id="asuntoSelect" style="width:100%;" @bind="asunto" required>
+                    <option value="" disabled selected>Selecciona un asunto…</option>
+                    @foreach (var a in Data.GetAsuntos())
+                    {
+                        <option value="@a">@a</option>
+                    }
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Mensaje</label>
+                <textarea class="form-input" id="mensajeInput" placeholder="Describe con el mayor detalle posible lo que ocurrió…" @bind="mensaje" required></textarea>
+            </div>
+
+            <button type="submit" class="btn btn-primary" id="submitReportBtn" style="width:auto; padding:12px 24px;" disabled="@enviando">
+                @if (enviando)
+                {
+                    <text><i class="fa-solid fa-spinner fa-spin"></i> Enviando…</text>
+                }
+                else
+                {
+                    <text><i class="fa-solid fa-paper-plane"></i> Enviar reporte</text>
+                }
+            </button>
+        </form>
+    </div>
+}
+
+@code {
+    // ---- Vista admin ----
+    private string rangoActual = "month";
+    private string fechaInicio = "";
+    private string fechaFin = "";
+
+    // ---- Vista usuario ----
+    private string documento = "";
+    private string asunto = "";
+    private string mensaje = "";
+    private bool enviando = false;
+    private bool mostrarBanner = false;
+    private bool envioExitoso = false;
+    private string mensajeBanner = "";
+
+    protected override void OnInitialized()
+    {
+        Header.Set("Reportes",
+            Session.IsAdmin ? "Generación de reportes de accesos" : "Reporta un problema con el sistema",
+            "reports");
+    }
+
+    private void CambiarRango(string rango) => rangoActual = rango;
+
+    private string ConstruirUrl(string formato)
+    {
+        var query = $"range={rangoActual}";
+        if (rangoActual == "custom")
+        {
+            query += $"&start={fechaInicio}&end={fechaFin}";
+        }
+        return $"/reports/export/{formato}?{query}";
+    }
+
+    private async Task EnviarReporte()
+    {
+        if (string.IsNullOrWhiteSpace(documento) || string.IsNullOrWhiteSpace(asunto) || string.IsNullOrWhiteSpace(mensaje))
+            return;
+
+        enviando = true;
+        StateHasChanged();
+        await Task.Delay(1); // deja pintar el estado "Enviando…", igual que la llamada fetch original
+
+        var (ok, error) = Data.RegistrarIncidencia(documento.Trim(), asunto, mensaje.Trim());
+
+        mostrarBanner = true;
+        envioExitoso = ok;
+        if (ok)
+        {
+            documento = "";
+            asunto = "";
+            mensaje = "";
+        }
+        else
+        {
+            mensajeBanner = error ?? "No se pudo enviar el reporte.";
+        }
+
+        enviando = false;
+    }
+}
+ *@
