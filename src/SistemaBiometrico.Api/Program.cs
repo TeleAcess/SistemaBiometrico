@@ -12,9 +12,10 @@ using System.Text;
 using System.Threading.RateLimiting;
 using static System.Net.WebRequestMethods;
 using File = System.IO.File;
+using QuestPDF.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
-
+QuestPDF.Settings.License = LicenseType.Community;
 // ==========================================
 // FASE 1: REGISTRO DE SERVICIOS
 // ==========================================
@@ -74,6 +75,7 @@ builder.Services.AddScoped<IPasswordService, PasswordService>();
 builder.Services.AddScoped<IJwtService, JwtService>();
 builder.Services.AddScoped<DbInitializer>();
 builder.Services.AddHostedService<CameraHostedService>();
+builder.Services.AddSingleton<BiometricClient>();
 
 // 5. JWT desde User Secrets
 var secretKey = builder.Configuration["Jwt:SecretKey"]
@@ -174,6 +176,7 @@ using (var scope = app.Services.CreateScope())
 app.MapAuthEndpoints();
 app.MapDashboardEndpoints();
 app.MapReportEndpoints();
+app.MapBiometricEndpoints();
 
 // Health check (sin .WithOpenApi() — obsoleto en .NET 10)
 app.MapGet("/health", [AllowAnonymous] () => Results.Ok(new
