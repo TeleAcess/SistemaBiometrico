@@ -72,20 +72,33 @@
 </div>
 
 @code {
+    // ---- Video ----
+    private bool camaraConectada = false;
+    private string frameDataUrl = "";
+
+    // ---- Reloj ----
     private string horaActual = "—";
     private string fechaActual = "—";
+
+    // ---- Reconocimiento ----
     private string recogStatus = "En espera";
     private string personaDetectada = "—";
     private string bannerClase = "pending";
-    private string frameDataUrl = "";
-    private bool camaraConectada = false;
 
+    // ---- Timers ----
     private Timer? relojTimer;
     private Timer? frameTimer;
-    private CancellationTokenSource? cts;
+    private Timer? accessTimer;
+    private Timer? resetTimer;
+
+    // ---- Anti-spam de detección ----
+    private string? lastDetectedPerson;
+    private DateTime lastDetectionTime = DateTime.MinValue;
+    private string? lastTimestamp;
 
     [Inject] private HttpClient Http { get; set; } = default!;
-    [Inject] private NavigationManager Nav { get; set; } = default!;
+
+    private record AccessResult(bool Granted, string? Identity, string? Reason, string? Timestamp);
 
     protected override void OnInitialized()
     {
@@ -98,12 +111,11 @@
             InvokeAsync(StateHasChanged);
         }, null, 0, 1000);
 
-        // Iniciar loop de frames
-        cts = new CancellationTokenSource();
-        frameTimer = new Timer(async _ =>
-        {
-            await LeerFrameAsync(cts.Token);
-        }, null, 0, 300); // ~3 fps, fluido y ligero
+        // Polling de video: cada 300ms (~3 fps, suficiente para monitor)
+        frameTimer = new Timer(async _ => await PollFrameAsync(), null, 0, 300);
+
+        // Polling de acceso: cada 1 segundo
+        accessTimer = new Timer(async _ => await PollAccessAsync(), null, 0, 1000);
     }
 
     private void ActualizarReloj()
@@ -113,32 +125,103 @@
         fechaActual = now.ToString("dd/MM/yyyy");
     }
 
-    private async Task LeerFrameAsync(CancellationToken ct)
+    /// <summary>
+    /// Lee /camera/frame del backend y muestra el video en base64.
+    /// </summary>
+    private async Task PollFrameAsync()
     {
         try
         {
-            // El HttpClient ya tiene el Bearer gracias a AuthService
-            var bytes = await Http.GetByteArrayAsync($"camera/frame?nocache={DateTime.UtcNow.Ticks}", ct);
-            
-            var base64 = Convert.ToBase64String(bytes);
-            frameDataUrl = $"data:image/jpeg;base64,{base64}";
-            camaraConectada = true;
+            var bytes = await Http.GetByteArrayAsync($"camera/frame?nocache={DateTime.UtcNow.Ticks}");
+            if (bytes.Length > 0)
+            {
+                var base64 = Convert.ToBase64String(bytes);
+                frameDataUrl = $"data:image/jpeg;base64,{base64}";
+                camaraConectada = true;
+            }
+            else
+            {
+                camaraConectada = false;
+                frameDataUrl = "";
+            }
         }
-        catch (Exception ex)
+        catch
         {
             camaraConectada = false;
             frameDataUrl = "";
-            Console.WriteLine($"[Camera] {ex.Message}");
         }
-
         await InvokeAsync(StateHasChanged);
+    }
+
+    /// <summary>
+    /// Consulta /biometric/access para saber si alguien fue reconocido.
+    /// </summary>
+    private async Task PollAccessAsync()
+    {
+        try
+        {
+            var result = await Http.GetFromJsonAsync<AccessResult>("biometric/access");
+            if (result == null || result.Timestamp == lastTimestamp) return;
+
+            lastTimestamp = result.Timestamp;
+            if (string.IsNullOrEmpty(result.Timestamp)) return;
+
+            if (result.Identity == lastDetectedPerson &&
+                (DateTime.Now - lastDetectionTime).TotalSeconds < 5)
+            {
+                return;
+            }
+
+            if (result.Granted && !string.IsNullOrEmpty(result.Identity))
+            {
+                lastDetectedPerson = result.Identity;
+                lastDetectionTime = DateTime.Now;
+
+                await InvokeAsync(() =>
+                {
+                    MostrarResultado(result.Identity!, "Permitido");
+                    StateHasChanged();
+                });
+            }
+            else if (!result.Granted && !string.IsNullOrEmpty(result.Identity))
+            {
+                lastDetectedPerson = result.Identity;
+                lastDetectionTime = DateTime.Now;
+
+                await InvokeAsync(() =>
+                {
+                    MostrarResultado(result.Identity!, "Denegado");
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"[Camera] Error polling acceso: {ex.Message}");
+        }
+    }
+
+    private void MostrarResultado(string nombre, string resultado)
+    {
+        personaDetectada = nombre;
+        recogStatus = "Procesado";
+        bannerClase = resultado == "Permitido" ? "allowed" : "denied";
+
+        resetTimer?.Dispose();
+        resetTimer = new Timer(_ =>
+        {
+            bannerClase = "pending";
+            recogStatus = "En espera";
+            personaDetectada = "—";
+            InvokeAsync(StateHasChanged);
+        }, null, 4000, Timeout.Infinite);
     }
 
     public void Dispose()
     {
-        cts?.Cancel();
         relojTimer?.Dispose();
         frameTimer?.Dispose();
-        cts?.Dispose();
+        accessTimer?.Dispose();
+        resetTimer?.Dispose();
     }
 }

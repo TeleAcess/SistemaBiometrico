@@ -195,23 +195,30 @@ app.MapGet("/health", [AllowAnonymous] () => Results.Ok(new
 // ------------------------------------------
 app.MapGet("/camera/frame", [Authorize] async (HttpContext ctx) =>
 {
-    const string framePath = "/dev/shm/teleaccess_frame.jpg";
+    var biometricUrl = builder.Configuration["Biometric:BaseUrl"] ?? "http://127.0.0.1:8100";
 
-    // Verificar que existe Y tiene contenido
-    var fileInfo = new FileInfo(framePath);
-    if (!fileInfo.Exists || fileInfo.Length == 0)
+    try
+    {
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+        var bytes = await client.GetByteArrayAsync($"{biometricUrl}/frame");
+
+        ctx.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
+        ctx.Response.Headers.Pragma = "no-cache";
+        ctx.Response.Headers.Expires = "0";
+
+        return Results.File(bytes, "image/jpeg");
+    }
+    catch
+    {
         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-
-    ctx.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate";
-    ctx.Response.Headers.Pragma = "no-cache";
-
-    await using var fs = new FileStream(framePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-    var ms = new MemoryStream();
-    await fs.CopyToAsync(ms);
-    ms.Position = 0;
-
-    return Results.File(ms.ToArray(), "image/jpeg");
-});
+    }
+})
+.WithName("GetCameraFrame")
+.WithTags("Cámara")
+.WithSummary("Obtiene frame de la cámara CSI vía proxy al motor IA (FastAPI)")
+.Produces(StatusCodes.Status200OK, contentType: "image/jpeg")
+.ProducesProblem(StatusCodes.Status401Unauthorized)
+.ProducesProblem(StatusCodes.Status503ServiceUnavailable);
 
 // GET /system/config
 app.MapGet("/system/config", [AllowAnonymous] () =>
