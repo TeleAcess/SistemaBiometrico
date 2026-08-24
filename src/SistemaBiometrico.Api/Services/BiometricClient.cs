@@ -32,6 +32,19 @@ public class BiometricClient
         catch (Exception ex) { _logger.LogWarning("[Biometric] /status: {Message}", ex.Message); return null; }
     }
 
+    // ─── Frame ───────────────────────────────────────────────────
+    public async Task<byte[]?> GetFrameAsync(CancellationToken ct = default)
+    {
+        try { return await _http.GetByteArrayAsync("/frame", ct); }
+        catch (Exception ex) { _logger.LogWarning("[Biometric] /frame: {Message}", ex.Message); return null; }
+    }
+
+    public async Task<byte[]?> GetAnnotatedFrameAsync(CancellationToken ct = default)
+    {
+        try { return await _http.GetByteArrayAsync("/frame/annotated", ct); }
+        catch (Exception ex) { _logger.LogWarning("[Biometric] /frame/annotated: {Message}", ex.Message); return null; }
+    }
+
     // ─── Recognition ─────────────────────────────────────────────
     public async Task<RecognitionResultDto?> GetCurrentRecognitionAsync(CancellationToken ct = default)
     {

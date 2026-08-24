@@ -82,6 +82,21 @@ public static class BiometricEndpoints
         .WithSummary("Decisión de acceso actual y auto-registro en BD")
         .Produces<AccessDecisionDto>(StatusCodes.Status200OK);
 
+        // GET /camera/annotated → proxy a FastAPI /frame/annotated (con bounding boxes)
+        app.MapGet("/camera/annotated", [Authorize] async (BiometricClient client, CancellationToken ct) =>
+        {
+            var bytes = await client.GetAnnotatedFrameAsync(ct);
+            if (bytes == null || bytes.Length == 0)
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+
+            return Results.File(bytes, "image/jpeg");
+        })
+        .WithName("GetCameraAnnotated")
+        .WithTags("Cámara")
+        .WithSummary("Frame con bounding boxes y nombre (proxy a IA)")
+        .Produces(StatusCodes.Status200OK, contentType: "image/jpeg")
+        .ProducesProblem(StatusCodes.Status503ServiceUnavailable);
+
         return app;
     }
 }
