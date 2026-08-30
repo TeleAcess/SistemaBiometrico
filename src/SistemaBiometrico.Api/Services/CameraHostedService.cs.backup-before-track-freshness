@@ -1,0 +1,526 @@
+using SistemaBiometrico.Api.DTOs;
+
+namespace SistemaBiometrico.Api.Services;
+
+public sealed class CameraHostedService : BackgroundService
+{
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<CameraHostedService> _logger;
+    private readonly BiometricClient _biometric;
+    private readonly TimeSpan _pollingInterval;
+    private readonly TimeSpan _cooldownWindow;
+
+    /*
+     * Última firma de evento observada.
+     *
+     * Esto impide considerar cada polling como un evento nuevo.
+     *
+     * Ejemplo:
+     *
+     * access_granted Sebastian track=12
+     * access_granted Sebastian track=12
+     * access_granted Sebastian track=12
+     *
+     * Solo el primero se envía al servicio de auditoría.
+     */
+    private string? _lastEventSignature;
+
+
+    public CameraHostedService(
+        IServiceProvider serviceProvider,
+        ILogger<CameraHostedService> logger,
+        BiometricClient biometric,
+        IConfiguration config)
+    {
+        _serviceProvider = serviceProvider;
+        _logger = logger;
+        _biometric = biometric;
+
+        var pollingMs =
+            config.GetValue<int>(
+                "Biometric:PollingIntervalMs",
+                500);
+
+        var cooldownSeconds =
+            config.GetValue<int>(
+                "Biometric:EventCooldownSeconds",
+                5);
+
+        /*
+         * Evitamos configuraciones accidentales demasiado agresivas.
+         */
+        pollingMs = Math.Clamp(
+            pollingMs,
+            200,
+            5000);
+
+        cooldownSeconds = Math.Clamp(
+            cooldownSeconds,
+            1,
+            300);
+
+        _pollingInterval =
+            TimeSpan.FromMilliseconds(
+                pollingMs);
+
+        _cooldownWindow =
+            TimeSpan.FromSeconds(
+                cooldownSeconds);
+    }
+
+
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken)
+    {
+        _logger.LogInformation(
+            "[Poller] Iniciado. Intervalo={Interval}ms | Cooldown={Cooldown}s",
+            _pollingInterval.TotalMilliseconds,
+            _cooldownWindow.TotalSeconds);
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await PollCycleAsync(
+                    stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "[Poller] Error en ciclo de polling.");
+            }
+
+            try
+            {
+                await Task.Delay(
+                    _pollingInterval,
+                    stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        _logger.LogInformation(
+            "[Poller] Detenido.");
+    }
+
+
+    private async Task PollCycleAsync(
+        CancellationToken ct)
+    {
+        /*
+         * Consultamos ambas decisiones.
+         *
+         * No persistimos nada si alguno de los dos estados
+         * no está disponible.
+         */
+        var access =
+            await _biometric
+                .GetCurrentAccessAsync(ct);
+
+        var recognition =
+            await _biometric
+                .GetCurrentRecognitionAsync(ct);
+
+        if (access is null ||
+            recognition is null)
+        {
+            /*
+             * Importante:
+             *
+             * NO reseteamos _lastEventSignature por una caída
+             * temporal de FastAPI. De hacerlo, una reconexión
+             * podría duplicar el último evento.
+             */
+            return;
+        }
+
+
+        /*
+         * Access y Recognition deberían pertenecer al mismo
+         * track facial.
+         *
+         * Si FastAPI cambió de persona entre ambas peticiones,
+         * descartamos este ciclo para evitar combinar:
+         *
+         * reconocimiento de persona A
+         * +
+         * decisión de acceso de persona B.
+         */
+        if (access.TrackId != recognition.TrackId)
+        {
+            _logger.LogDebug(
+                "[Poller] Track inconsistente. AccessTrack={AccessTrack} | RecognitionTrack={RecognitionTrack}",
+                access.TrackId,
+                recognition.TrackId);
+
+            return;
+        }
+
+
+        var eventDto =
+            DetectDefinitiveEvent(
+                access,
+                recognition);
+
+        if (eventDto is null)
+        {
+            /*
+             * Existe información válida del motor, pero ya no
+             * estamos en uno de los estados definitivos.
+             *
+             * Esto permite detectar una futura transición.
+             */
+            _lastEventSignature = null;
+            return;
+        }
+
+
+        var eventSignature =
+            BuildEventSignature(
+                eventDto,
+                access.TrackId);
+
+
+        /*
+         * Mismo evento + mismo track:
+         *
+         * no volvemos a enviarlo al servicio de auditoría.
+         */
+        if (string.Equals(
+            eventSignature,
+            _lastEventSignature,
+            StringComparison.Ordinal))
+        {
+            return;
+        }
+
+
+        /*
+         * Marcamos la transición antes de persistir.
+         *
+         * Así evitamos que un mismo estado sea considerado
+         * repetidamente durante ciclos consecutivos.
+         *
+         * AccessAuditService mantiene una segunda defensa
+         * mediante cooldown.
+         */
+        _lastEventSignature =
+            eventSignature;
+
+
+        await using var scope =
+            _serviceProvider
+                .CreateAsyncScope();
+
+        var audit =
+            scope.ServiceProvider
+                .GetRequiredService<IAccessAuditService>();
+
+
+        var persisted =
+            await audit.ProcessEventAsync(
+                eventDto,
+                ct);
+
+
+        if (!persisted)
+        {
+            _logger.LogDebug(
+                "[Poller] Evento ignorado por auditoría/cooldown | EventType={EventType} | Identity={Identity} | Track={TrackId}",
+                eventDto.EventType,
+                eventDto.Identity ?? "N/A",
+                access.TrackId);
+
+            return;
+        }
+
+
+        _logger.LogInformation(
+            "[Poller] Evento {EventType} persistido | Identity={Identity} | Track={TrackId}",
+            eventDto.EventType,
+            eventDto.Identity ?? "N/A",
+            access.TrackId);
+
+
+        /*
+         * Todavía no controlamos directamente el ESP32.
+         *
+         * En la fase correspondiente esta señal deberá pasar
+         * por un servicio independiente para no mezclar:
+         *
+         * biometría
+         * auditoría
+         * control físico de cerradura.
+         */
+        if (eventDto.EventType ==
+            "access_granted")
+        {
+            _logger.LogInformation(
+                "[Poller] >>> SEÑAL A ESP32 PENDIENTE: abrir cerradura para {Identity}",
+                eventDto.Identity);
+        }
+    }
+
+
+    /// <summary>
+    /// Convierte los estados consolidados de FastAPI en eventos
+    /// de negocio que pueden ser enviados al sistema de auditoría.
+    ///
+    /// No convierte candidatos temporales en accesos.
+    /// </summary>
+    private static BiometricEventDto? DetectDefinitiveEvent(
+        AccessDecisionDto access,
+        RecognitionResultDto recognition)
+    {
+        var identityState =
+            recognition.IdentityState?
+                .Trim()
+                .ToLowerInvariant();
+
+        var accessReason =
+            access.Reason?
+                .Trim()
+                .ToLowerInvariant();
+
+
+        // ========================================================
+        // A. ACCESO CONCEDIDO
+        // ========================================================
+
+        if (access.Granted
+            &&
+            recognition.IsLive
+            &&
+            identityState == "locked"
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity))
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "access_granted",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    true,
+
+                Reason:
+                    access.Reason
+                    ?? "access_granted",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    true,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+
+        // ========================================================
+        // B. SPOOF / LIVENESS RECHAZADO
+        // ========================================================
+
+        if (!access.Granted
+            &&
+            !recognition.IsLive
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity))
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "spoof_detected",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "liveness_failed",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    false,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+
+        // ========================================================
+        // C. USUARIO DESCONOCIDO
+        // ========================================================
+
+        /*
+         * No tratamos identity_state="lost" como nuevo usuario
+         * desconocido.
+         *
+         * "lost" significa que el tracker perdió el rostro y
+         * podría producir registros fantasma.
+         *
+         * FastAPI ya nos entrega "unknown" cuando realmente
+         * consolida una identidad desconocida.
+         */
+        if (!access.Granted
+            &&
+            string.IsNullOrWhiteSpace(
+                access.Identity)
+            &&
+            identityState == "unknown"
+            &&
+            (
+                string.IsNullOrWhiteSpace(
+                    accessReason)
+                ||
+                accessReason ==
+                    "unknown_user"
+            ))
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "unknown_user",
+
+                Identity:
+                    null,
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "unknown_user",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    recognition.IsLive,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+
+        // ========================================================
+        // D. ACCESO DENEGADO POR OTRA RAZÓN
+        // ========================================================
+
+        if (!access.Granted
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity)
+            &&
+            recognition.IsLive)
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "access_denied",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "denied",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    true,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+
+        return null;
+    }
+
+
+    /// <summary>
+    /// Genera una firma estable para distinguir eventos físicos
+    /// sin utilizar datos sensibles adicionales.
+    /// </summary>
+    private static string BuildEventSignature(
+        BiometricEventDto eventDto,
+        int trackId)
+    {
+        var identity =
+            string.IsNullOrWhiteSpace(
+                eventDto.Identity)
+                ? "unknown"
+                : eventDto.Identity
+                    .Trim()
+                    .ToLowerInvariant();
+
+        return string.Concat(
+            eventDto.EventType,
+            "|",
+            identity,
+            "|",
+            trackId);
+    }
+
+
+    /// <summary>
+    /// El motor IA expone la confianza como double.
+    ///
+    /// El modelo actual de persistencia utiliza float.
+    /// La conversión se realiza únicamente en esta frontera
+    /// y se limita al rango válido de una confianza [0, 1].
+    /// </summary>
+    private static float ToConfidenceFloat(
+        double confidence)
+    {
+        if (double.IsNaN(confidence) ||
+            double.IsInfinity(confidence))
+        {
+            return 0.0f;
+        }
+
+        return (float)Math.Clamp(
+            confidence,
+            0.0,
+            1.0);
+    }
+}
