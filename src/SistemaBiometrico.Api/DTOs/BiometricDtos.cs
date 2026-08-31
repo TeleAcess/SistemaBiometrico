@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace SistemaBiometrico.Api.DTOs;
 
+
 // ============================================================
 // HEALTH
 // ============================================================
@@ -68,14 +69,6 @@ public sealed class BiometricHealthDto
 
 public sealed class BiometricStatusDto
 {
-    /*
-     * /status puede evolucionar independientemente del backend.
-     *
-     * Conservamos los campos conocidos que utiliza TeleAccess
-     * y guardamos cualquier campo adicional para no romper la
-     * deserialización si FastAPI agrega información.
-     */
-
     [JsonPropertyName("service_state")]
     public string? ServiceState { get; set; }
 
@@ -121,8 +114,18 @@ public sealed class RecognitionResultDto
     [JsonPropertyName("confidence")]
     public double Confidence { get; set; }
 
+    /*
+     * Puede ser null cuando no existe un rostro.
+     *
+     * FastAPI publica:
+     *
+     *   track_id = 0
+     *   distance = null
+     *
+     * Por tanto este campo debe ser nullable.
+     */
     [JsonPropertyName("distance")]
-    public double Distance { get; set; }
+    public double? Distance { get; set; }
 
     [JsonPropertyName("candidate_distance")]
     public double? CandidateDistance { get; set; }
@@ -214,27 +217,35 @@ public sealed class BiometricUserDto
     [JsonPropertyName("user_key")]
     public string? UserKey { get; set; }
 
+    [JsonPropertyName("name")]
+    public string? Name { get; set; }
+
     [JsonPropertyName("external_id")]
     public string? ExternalId { get; set; }
 
     [JsonPropertyName("enabled")]
     public bool Enabled { get; set; }
 
-    [JsonPropertyName("metadata")]
-    public BiometricUserMetadataDto? Metadata { get; set; }
-
-    [JsonExtensionData]
-    public Dictionary<string, JsonElement>? AdditionalData { get; set; }
-}
-
-
-public sealed class BiometricUserMetadataDto
-{
-    [JsonPropertyName("name")]
-    public string? Name { get; set; }
-
     [JsonPropertyName("samples_count")]
     public int SamplesCount { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public double? CreatedAt { get; set; }
+
+    [JsonPropertyName("updated_at")]
+    public double? UpdatedAt { get; set; }
+
+    [JsonPropertyName("has_embedding")]
+    public bool HasEmbedding { get; set; }
+
+    [JsonPropertyName("has_embeddings")]
+    public bool HasEmbeddings { get; set; }
+
+    [JsonPropertyName("has_template")]
+    public bool HasTemplate { get; set; }
+
+    [JsonPropertyName("has_multiprototype")]
+    public bool HasMultiprototype { get; set; }
 
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? AdditionalData { get; set; }

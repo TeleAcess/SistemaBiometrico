@@ -1,0 +1,276 @@
+using Microsoft.EntityFrameworkCore;
+using SistemaBiometrico.Api.Data;
+using SistemaBiometrico.Api.DTOs;
+using SistemaBiometrico.Api.Entities;
+using System.Collections.Concurrent;
+
+namespace SistemaBiometrico.Api.Services;
+
+public sealed class AccessAuditService : IAccessAuditService
+{
+    private const int UnknownBiometricUserId = 1;
+
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<AccessAuditService> _logger;
+    private readonly TimeSpan _cooldownWindow;
+
+    // Clave:
+    // eventType|identity
+    //
+    // Evita que dos tipos de decisión diferentes para la misma
+    // identidad se bloqueen entre sí.
+    private static readonly ConcurrentDictionary<string, DateTime>
+        _cooldownTracker = new(StringComparer.Ordinal);
+
+    public AccessAuditService(
+        IServiceProvider serviceProvider,
+        ILogger<AccessAuditService> logger,
+        IConfiguration config)
+    {
+        _serviceProvider = serviceProvider;
+        _logger = logger;
+
+        var cooldownSeconds = config.GetValue<int>(
+            "Biometric:EventCooldownSeconds",
+            5);
+
+        cooldownSeconds = Math.Clamp(
+            cooldownSeconds,
+            1,
+            300);
+
+        _cooldownWindow = TimeSpan.FromSeconds(
+            cooldownSeconds);
+    }
+
+    public async Task<bool> ProcessEventAsync(
+        BiometricEventDto eventDto,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(eventDto);
+
+        var eventType = NormalizeEventType(
+            eventDto.EventType);
+
+        var identity = NormalizeIdentity(
+            eventDto.Identity);
+
+        var cooldownKey = BuildCooldownKey(
+            eventType,
+            identity);
+
+        var now = DateTime.UtcNow;
+
+        // ====================================================
+        // COOLDOWN
+        // ====================================================
+
+        if (_cooldownTracker.TryGetValue(
+                cooldownKey,
+                out var lastPersistedAt))
+        {
+            var elapsed = now - lastPersistedAt;
+
+            if (elapsed < _cooldownWindow)
+            {
+                _logger.LogDebug(
+                    "[Audit] Cooldown activo para '{Key}' " +
+                    "({Elapsed:F1}s < {Window:F1}s). Ignorado.",
+                    cooldownKey,
+                    elapsed.TotalSeconds,
+                    _cooldownWindow.TotalSeconds);
+
+                return false;
+            }
+        }
+
+        // ====================================================
+        // DB CONTEXT
+        // ====================================================
+
+        await using var scope =
+            _serviceProvider.CreateAsyncScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        // ====================================================
+        // RESOLUCIÓN DE IDENTIDAD
+        // ====================================================
+
+        var idUsuarioModeloIA =
+            await ResolveUserIdAsync(
+                db,
+                identity,
+                ct);
+
+        // ====================================================
+        // PERSISTENCIA
+        // ====================================================
+
+        var registro = new RegistrosAcceso
+        {
+            FechaHora = now,
+            ResultadoDecision = eventType,
+            NivelConfianza = SanitizeConfidence(
+                eventDto.Confidence),
+
+            // Se conserva temporalmente para compatibilidad.
+            //
+            // Dashboard/Reports todavía utilizan IdUsuario
+            // como si fuera UsuariosModeloIA.Id.
+            //
+            // Cuando esos endpoints sean migrados a
+            // IdUsuarioModeloIA podremos redefinir o retirar
+            // esta semántica heredada.
+            IdUsuario = idUsuarioModeloIA,
+
+            // FK biométrica explícita y correcta.
+            IdUsuarioModeloIA = idUsuarioModeloIA,
+
+            // TODO futuro:
+            // sustituir esta ruta fija por una captura asociada
+            // realmente al evento, o dejarla vacía mediante una
+            // migración si no se almacena evidencia.
+            CapturaPath = "/dev/shm/teleaccess_frame.jpg",
+
+            DuracionMs = 0,
+
+            FechaCreacion = now,
+            FechaModificacion = now
+        };
+
+        db.RegistrosAcceso.Add(registro);
+
+        await db.SaveChangesAsync(ct);
+
+        // Solo iniciamos el cooldown después de persistir
+        // correctamente el registro.
+        _cooldownTracker[cooldownKey] = now;
+
+        _logger.LogInformation(
+            "[Audit] {EventType} | Identity={Identity} | " +
+            "UsuarioModeloIAId={UsuarioModeloIAId} | " +
+            "Confianza={Confidence:F2} | Reason={Reason}",
+            eventType,
+            identity ?? "N/A",
+            idUsuarioModeloIA,
+            registro.NivelConfianza,
+            eventDto.Reason);
+
+        return true;
+    }
+
+    public async Task<int> ResolveUserIdAsync(
+        string? identityKey,
+        CancellationToken ct = default)
+    {
+        await using var scope =
+            _serviceProvider.CreateAsyncScope();
+
+        var db = scope.ServiceProvider
+            .GetRequiredService<AppDbContext>();
+
+        return await ResolveUserIdAsync(
+            db,
+            NormalizeIdentity(identityKey),
+            ct);
+    }
+
+    private async Task<int> ResolveUserIdAsync(
+        AppDbContext db,
+        string? identityKey,
+        CancellationToken ct)
+    {
+        // Identidad nula significa usuario desconocido.
+        if (string.IsNullOrWhiteSpace(identityKey))
+        {
+            return UnknownBiometricUserId;
+        }
+
+        // ====================================================
+        // MATCH BIOMÉTRICO ESTABLE
+        // ====================================================
+        //
+        // No usar:
+        //   Observacion
+        //   Cargo
+        //
+        // BiometricUserKey contiene exactamente el user_key
+        // utilizado por FastAPI.
+        //
+        // Ejemplo:
+        // FastAPI identity = "Sebastian"
+        // DB BiometricUserKey = "Sebastian"
+        // ====================================================
+
+        var usuario = await db.UsuariosModeloIA
+            .AsNoTracking()
+            .Where(u =>
+                u.BiometricUserKey != null &&
+                u.BiometricUserKey == identityKey)
+            .Select(u => new
+            {
+                u.Id,
+                u.BiometricUserKey
+            })
+            .SingleOrDefaultAsync(ct);
+
+        if (usuario is not null)
+        {
+            return usuario.Id;
+        }
+
+        _logger.LogWarning(
+            "[Audit] Identity biométrica '{Identity}' no está " +
+            "vinculada en UsuariosModeloIA. " +
+            "Se registrará como desconocido (Id={UnknownId}).",
+            identityKey,
+            UnknownBiometricUserId);
+
+        return UnknownBiometricUserId;
+    }
+
+    private static string? NormalizeIdentity(
+        string? identity)
+    {
+        if (string.IsNullOrWhiteSpace(identity))
+            return null;
+
+        return identity.Trim();
+    }
+
+    private static string NormalizeEventType(
+        string? eventType)
+    {
+        if (string.IsNullOrWhiteSpace(eventType))
+            return "unknown_event";
+
+        return eventType.Trim();
+    }
+
+    private static string BuildCooldownKey(
+        string eventType,
+        string? identity)
+    {
+        return string.Concat(
+            eventType.ToLowerInvariant(),
+            "|",
+            (identity ?? "unknown").ToLowerInvariant());
+    }
+
+    private static float SanitizeConfidence(
+        float confidence)
+    {
+        if (float.IsNaN(confidence) ||
+            float.IsInfinity(confidence))
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(
+            confidence,
+            0f,
+            1f);
+    }
+}

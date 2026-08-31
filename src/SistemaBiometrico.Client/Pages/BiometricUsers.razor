@@ -1,0 +1,1273 @@
+@page "/biometric-users"
+@implements IDisposable
+
+@using Application.Models
+@using Application.Services
+
+@inject PageHeaderState Header
+@inject BiometricService Biometric
+@inject IJSRuntime JS
+
+<PageTitle>TeleAccess — Biometric Users</PageTitle>
+
+<div class="panel">
+    <div class="panel-header">
+        <div>
+            <div class="panel-title">Usuarios biométricos</div>
+            <div style="color:var(--color-text-muted); margin-top:4px;">
+                Personas aprendidas actualmente por el motor de reconocimiento facial
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm"
+                    disabled="@_busy"
+                    @onclick="ReloadModelAsync">
+                <i class="fa-solid fa-rotate"></i>
+                Recargar modelo
+            </button>
+
+            <button class="btn btn-primary btn-sm"
+                    disabled="@(_busy || _enrollmentActive)"
+                    @onclick="OpenEnrollment">
+                <i class="fa-solid fa-user-plus"></i>
+                Nuevo usuario
+            </button>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(_message))
+    {
+        <div style="
+            margin-top:14px;
+            padding:12px 14px;
+            border:1px solid var(--color-border);
+            border-radius:8px;">
+            @_message
+        </div>
+    }
+
+    <div style="
+        display:grid;
+        grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+        gap:12px;
+        margin:18px 0;">
+
+        <SummaryCard Label="Usuarios cargados"
+                     Value="@_users.Count.ToString()" />
+
+        <SummaryCard Label="Habilitados"
+                     Value="@_users.Count(x => x.Enabled).ToString()" />
+
+        <SummaryCard Label="Deshabilitados"
+                     Value="@_users.Count(x => !x.Enabled).ToString()" />
+
+        <SummaryCard Label="Enrollment"
+                     Value="@(_enrollmentActive ? "En curso" : "Inactivo")" />
+    </div>
+
+    <div class="table-toolbar">
+        <input class="search-input"
+               placeholder="Buscar por nombre, user key o external ID..."
+               @bind="_search"
+               @bind:event="oninput" />
+
+        <select class="select-input"
+                @bind="_statusFilter">
+            <option value="">Todos</option>
+            <option value="enabled">Habilitados</option>
+            <option value="disabled">Deshabilitados</option>
+        </select>
+
+        <button class="btn btn-outline btn-sm"
+                disabled="@_busy"
+                @onclick="LoadUsersAsync">
+            <i class="fa-solid fa-rotate"></i>
+            Actualizar
+        </button>
+    </div>
+
+    <div style="overflow-x:auto;">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>Usuario</th>
+                    <th>User key</th>
+                    <th>Muestras</th>
+                    <th>Modelo</th>
+                    <th>Estado</th>
+                    <th>Actualizado</th>
+                    <th style="text-align:right;">Acciones</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                @if (_loading)
+                {
+                    <tr>
+                        <td colspan="7"
+                            style="text-align:center;">
+                            <i class="fa-solid fa-spinner fa-spin"></i>
+                            Cargando usuarios...
+                        </td>
+                    </tr>
+                }
+                else if (!FilteredUsers().Any())
+                {
+                    <tr>
+                        <td colspan="7"
+                            style="text-align:center; color:var(--color-text-muted);">
+                            No hay usuarios biométricos para mostrar.
+                        </td>
+                    </tr>
+                }
+                else
+                {
+                    @foreach (var user in FilteredUsers())
+                    {
+                        <tr>
+                            <td>
+                                <strong>
+                                    @(user.Name
+                                      ?? user.UserKey
+                                      ?? "Sin nombre")
+                                </strong>
+
+                                @if (!string.IsNullOrWhiteSpace(user.ExternalId))
+                                {
+                                    <div style="
+                                        font-size:.78rem;
+                                        color:var(--color-text-muted);
+                                        margin-top:3px;">
+                                        ID: @user.ExternalId
+                                    </div>
+                                }
+                            </td>
+
+                            <td class="mono">
+                                @(user.UserKey ?? "—")
+                            </td>
+
+                            <td class="mono">
+                                @user.SamplesCount
+                            </td>
+
+                            <td>
+                                @if (IsModelReady(user))
+                                {
+                                    <span class="badge badge-success">
+                                        <i class="fa-solid fa-check"></i>
+                                        Preparado
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-gray">
+                                        Incompleto
+                                    </span>
+                                }
+                            </td>
+
+                            <td>
+                                @if (user.Enabled)
+                                {
+                                    <span class="badge badge-success">
+                                        Habilitado
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="badge badge-gray">
+                                        Deshabilitado
+                                    </span>
+                                }
+                            </td>
+
+                            <td class="mono">
+                                @FormatUnixDate(user.UpdatedAt)
+                            </td>
+
+                            <td>
+                                <div style="
+                                    display:flex;
+                                    gap:6px;
+                                    justify-content:flex-end;
+                                    flex-wrap:wrap;">
+
+                                    @if (user.Enabled)
+                                    {
+                                        <button class="btn btn-outline btn-sm"
+                                                disabled="@_busy"
+                                                @onclick="() => DisableUserAsync(user)">
+                                            Deshabilitar
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-outline btn-sm"
+                                                disabled="@_busy"
+                                                @onclick="() => EnableUserAsync(user)">
+                                            Habilitar
+                                        </button>
+                                    }
+
+                                    <button class="btn btn-outline btn-sm"
+                                            disabled="@_busy"
+                                            @onclick="() => DeleteUserAsync(user)">
+                                        <i class="fa-solid fa-trash"></i>
+                                        Eliminar
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+@if (_showEnrollment)
+{
+    <div class="panel"
+         style="margin-top:16px;">
+
+        <div class="panel-header">
+            <div>
+                <div class="panel-title">
+                    @(_enrollmentActive
+                        ? "Enrollment biométrico en curso"
+                        : "Nuevo usuario biométrico")
+                </div>
+
+                <div style="
+                    color:var(--color-text-muted);
+                    margin-top:4px;">
+                    @(_enrollmentActive
+                        ? "Siga las instrucciones generadas por el motor biométrico"
+                        : "Prepare una nueva identidad para el modelo facial")
+                </div>
+            </div>
+
+            @if (!_enrollmentActive)
+            {
+                <button class="btn btn-outline btn-sm"
+                        @onclick="CloseEnrollment">
+                    Cerrar
+                </button>
+            }
+        </div>
+
+        @if (!_enrollmentActive)
+        {
+            <div style="
+                display:grid;
+                grid-template-columns:repeat(auto-fit,minmax(280px,1fr));
+                gap:14px;
+                margin-top:18px;">
+
+                <div>
+                    <label for="userKey">
+                        User key
+                    </label>
+
+                    <input id="userKey"
+                           class="search-input"
+                           style="width:100%; margin-top:6px;"
+                           placeholder="Ej: usuario_004"
+                           @bind="_newUserKey" />
+
+                    <small style="color:var(--color-text-muted);">
+                        Identificador estable utilizado por el motor biométrico.
+                    </small>
+                </div>
+
+                <div>
+                    <label for="externalId">
+                        External ID
+                    </label>
+
+                    <input id="externalId"
+                           class="search-input"
+                           style="width:100%; margin-top:6px;"
+                           placeholder="Opcional"
+                           @bind="_newExternalId" />
+
+                    <small style="color:var(--color-text-muted);">
+                        Identificador externo para relacionar esta identidad con el backend.
+                    </small>
+                </div>
+            </div>
+
+            <div style="margin-top:16px;">
+                <label>
+                    <input type="checkbox"
+                           @bind="_overwrite" />
+                    Sobrescribir un usuario biométrico existente
+                </label>
+            </div>
+
+            <div style="
+                margin-top:18px;
+                padding:14px;
+                border:1px solid var(--color-border);
+                border-radius:8px;
+                color:var(--color-text-muted);">
+
+                <i class="fa-solid fa-circle-info"></i>
+
+                El enrollment consta actualmente de 12 etapas.
+                El motor solicitará distintas orientaciones,
+                distancias y expresiones del rostro.
+            </div>
+
+            <button class="btn btn-primary"
+                    style="width:100%; margin-top:18px;"
+                    disabled="@_busy"
+                    @onclick="StartEnrollmentAsync">
+
+                @if (_busy)
+                {
+                    <i class="fa-solid fa-spinner fa-spin"></i>
+                }
+                else
+                {
+                    <i class="fa-solid fa-play"></i>
+                }
+
+                Iniciar enrollment
+            </button>
+        }
+        else
+        {
+            <div style="
+                display:grid;
+                grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
+                gap:12px;
+                margin-top:18px;">
+
+                <SummaryCard Label="Usuario"
+                             Value="@(_enrollmentStatus?.UserKey ?? _newUserKey)" />
+
+                <SummaryCard Label="Etapa"
+                             Value="@EnrollmentStepText()" />
+
+                <SummaryCard Label="Muestras"
+                             Value="@EnrollmentSamplesText()" />
+
+                <SummaryCard Label="Mínimo requerido"
+                             Value="@((_enrollmentStatus?.MinimumSamples ?? 0).ToString())" />
+            </div>
+
+            <div style="
+                margin-top:18px;
+                padding:20px;
+                border:1px solid var(--color-border);
+                border-radius:10px;
+                text-align:center;">
+
+                <div style="
+                    font-size:.85rem;
+                    color:var(--color-text-muted);
+                    margin-bottom:8px;">
+                    INSTRUCCIÓN ACTUAL
+                </div>
+
+                <div style="
+                    font-size:1.35rem;
+                    font-weight:700;">
+                    @(_enrollmentStatus?.Instruction
+                      ?? "Siga las instrucciones del motor biométrico")
+                </div>
+
+                <div class="mono"
+                     style="
+                        margin-top:8px;
+                        color:var(--color-text-muted);">
+                    @(_enrollmentStatus?.StepKey ?? "—")
+                </div>
+            </div>
+
+            <div style="margin-top:18px;">
+                <div style="
+                    display:flex;
+                    justify-content:space-between;
+                    margin-bottom:6px;">
+
+                    <span>
+                        Progreso de esta etapa
+                    </span>
+
+                    <span class="mono">
+                        @(_enrollmentStatus?.StepCount ?? 0)
+                        /
+                        @(_enrollmentStatus?.Target ?? 0)
+                    </span>
+                </div>
+
+                <div style="
+                    height:12px;
+                    border-radius:999px;
+                    background:#e9ecef;
+                    overflow:hidden;">
+
+                    <div style="
+                        height:100%;
+                        width:@($"{StepProgressPercent():F0}%");
+                        background:var(--color-primary);
+                        transition:width .25s ease;">
+                    </div>
+                </div>
+            </div>
+
+            <div style="margin-top:18px;">
+                <div style="
+                    display:flex;
+                    justify-content:space-between;
+                    margin-bottom:6px;">
+
+                    <span>
+                        Progreso general de muestras
+                    </span>
+
+                    <span class="mono">
+                        @(_enrollmentStatus?.TotalSamples ?? 0)
+                        /
+                        @(_enrollmentStatus?.MinimumSamples ?? 0)
+                    </span>
+                </div>
+
+                <div style="
+                    height:12px;
+                    border-radius:999px;
+                    background:#e9ecef;
+                    overflow:hidden;">
+
+                    <div style="
+                        height:100%;
+                        width:@($"{OverallProgressPercent():F0}%");
+                        background:var(--color-primary);
+                        transition:width .25s ease;">
+                    </div>
+                </div>
+            </div>
+
+            @if (_enrollmentStatus?.StepCounts.Count > 0)
+            {
+                <div style="
+                    display:grid;
+                    grid-template-columns:repeat(auto-fit,minmax(170px,1fr));
+                    gap:8px;
+                    margin-top:18px;">
+
+                    @foreach (var step in _enrollmentStatus.StepCounts)
+                    {
+                        <div style="
+                            border:1px solid var(--color-border);
+                            border-radius:8px;
+                            padding:10px 12px;">
+
+                            <div style="
+                                font-size:.78rem;
+                                color:var(--color-text-muted);">
+                                @FormatStepName(step.Key)
+                            </div>
+
+                            <strong class="mono">
+                                @step.Value
+                            </strong>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(_enrollmentStatus?.Message))
+            {
+                <div style="
+                    margin-top:16px;
+                    padding:12px;
+                    border:1px solid var(--color-border);
+                    border-radius:8px;">
+                    @_enrollmentStatus.Message
+                </div>
+            }
+
+            <div style="
+                display:flex;
+                gap:8px;
+                flex-wrap:wrap;
+                margin-top:20px;">
+
+                <button class="btn btn-primary"
+                        disabled="@_busy"
+                        @onclick="CaptureAsync">
+                    <i class="fa-solid fa-camera"></i>
+                    Capturar muestra
+                </button>
+
+                <button class="btn btn-outline"
+                        disabled="@(_busy || !CanGoPrevious())"
+                        @onclick="PreviousPoseAsync">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    Anterior
+                </button>
+
+                <button class="btn btn-outline"
+                        disabled="@(_busy || !CanGoNext())"
+                        @onclick="NextPoseAsync">
+                    Siguiente
+                    <i class="fa-solid fa-arrow-right"></i>
+                </button>
+
+                <button class="btn btn-primary"
+                        disabled="@(_busy || !CanFinishEnrollment())"
+                        @onclick="FinishEnrollmentAsync">
+                    <i class="fa-solid fa-check"></i>
+                    Finalizar
+                </button>
+
+                <button class="btn btn-outline"
+                        disabled="@_busy"
+                        @onclick="CancelEnrollmentAsync">
+                    <i class="fa-solid fa-xmark"></i>
+                    Cancelar
+                </button>
+            </div>
+
+            @if (!CanFinishEnrollment())
+            {
+                <div style="
+                    margin-top:10px;
+                    color:var(--color-text-muted);
+                    font-size:.85rem;">
+
+                    La finalización permanece bloqueada hasta alcanzar
+                    por lo menos
+                    @(_enrollmentStatus?.MinimumSamples ?? 0)
+                    muestras.
+                </div>
+            }
+        }
+    </div>
+}
+
+@code {
+    private readonly List<BiometricUserDto> _users = [];
+
+    private EnrollmentStatusDto? _enrollmentStatus;
+
+    private CancellationTokenSource? _cts;
+    private PeriodicTimer? _enrollmentTimer;
+
+    private bool _loading = true;
+    private bool _busy;
+    private bool _disposed;
+
+    private bool _showEnrollment;
+    private bool _enrollmentActive;
+
+    private string _search = string.Empty;
+    private string _statusFilter = string.Empty;
+
+    private string _newUserKey = string.Empty;
+    private string _newExternalId = string.Empty;
+
+    private bool _overwrite;
+
+    private string? _message;
+
+    protected override void OnInitialized()
+    {
+        Header.Set(
+            "Biometric Users",
+            "Administración de usuarios biométricos y enrollment",
+            "biometric-users");
+
+        _cts = new CancellationTokenSource();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+            return;
+
+        await LoadInitialDataAsync();
+
+        if (_enrollmentActive)
+        {
+            StartEnrollmentPolling();
+        }
+
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task LoadInitialDataAsync()
+    {
+        _loading = true;
+
+        try
+        {
+            var usersTask = Biometric.GetUsersAsync();
+            var enrollmentTask = Biometric.GetEnrollmentStatusAsync();
+
+            await Task.WhenAll(
+                usersTask,
+                enrollmentTask);
+
+            var users = await usersTask;
+            _enrollmentStatus = await enrollmentTask;
+
+            _users.Clear();
+
+            if (users is not null)
+            {
+                _users.AddRange(users.Users);
+            }
+
+            _enrollmentActive =
+                _enrollmentStatus?.Active == true;
+
+            if (_enrollmentActive)
+            {
+                _showEnrollment = true;
+            }
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private async Task LoadUsersAsync()
+    {
+        _loading = true;
+
+        try
+        {
+            var result =
+                await Biometric.GetUsersAsync();
+
+            _users.Clear();
+
+            if (result is null)
+            {
+                _message =
+                    "No fue posible obtener los usuarios biométricos.";
+                return;
+            }
+
+            _users.AddRange(result.Users);
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
+    private IEnumerable<BiometricUserDto> FilteredUsers()
+    {
+        IEnumerable<BiometricUserDto> query = _users;
+
+        var search = _search.Trim();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            query = query.Where(user =>
+                Contains(user.UserKey, search) ||
+                Contains(user.ExternalId, search) ||
+                Contains(user.Name, search));
+        }
+
+        if (_statusFilter == "enabled")
+        {
+            query = query.Where(user => user.Enabled);
+        }
+        else if (_statusFilter == "disabled")
+        {
+            query = query.Where(user => !user.Enabled);
+        }
+
+        return query.OrderBy(
+            user => user.Name
+                 ?? user.UserKey
+                 ?? string.Empty);
+    }
+
+    private static bool Contains(
+        string? source,
+        string search)
+    {
+        return !string.IsNullOrWhiteSpace(source) &&
+               source.Contains(
+                   search,
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task EnableUserAsync(
+        BiometricUserDto user)
+    {
+        if (string.IsNullOrWhiteSpace(user.UserKey))
+            return;
+
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await Biometric.EnableUserAsync(
+                    user.UserKey);
+
+            _message = success
+                ? $"Usuario '{user.UserKey}' habilitado."
+                : $"No fue posible habilitar '{user.UserKey}'.";
+
+            if (success)
+            {
+                await LoadUsersAsync();
+            }
+        });
+    }
+
+    private async Task DisableUserAsync(
+        BiometricUserDto user)
+    {
+        if (string.IsNullOrWhiteSpace(user.UserKey))
+            return;
+
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await Biometric.DisableUserAsync(
+                    user.UserKey);
+
+            _message = success
+                ? $"Usuario '{user.UserKey}' deshabilitado."
+                : $"No fue posible deshabilitar '{user.UserKey}'.";
+
+            if (success)
+            {
+                await LoadUsersAsync();
+            }
+        });
+    }
+
+    private async Task DeleteUserAsync(
+        BiometricUserDto user)
+    {
+        if (string.IsNullOrWhiteSpace(user.UserKey))
+            return;
+
+        var displayName =
+            user.Name
+            ?? user.UserKey;
+
+        var confirmed =
+            await JS.InvokeAsync<bool>(
+                "confirm",
+                $"¿Eliminar definitivamente el usuario biométrico '{displayName}'?");
+
+        if (!confirmed)
+            return;
+
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await Biometric.DeleteUserAsync(
+                    user.UserKey);
+
+            _message = success
+                ? $"Usuario '{displayName}' eliminado."
+                : $"No fue posible eliminar '{displayName}'.";
+
+            if (success)
+            {
+                await LoadUsersAsync();
+            }
+        });
+    }
+
+    private async Task ReloadModelAsync()
+    {
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await Biometric.ReloadUsersAsync();
+
+            _message = success
+                ? "Modelo biométrico recargado correctamente."
+                : "No fue posible recargar el modelo biométrico.";
+
+            if (success)
+            {
+                await LoadUsersAsync();
+            }
+        });
+    }
+
+    private void OpenEnrollment()
+    {
+        _message = null;
+        _showEnrollment = true;
+    }
+
+    private void CloseEnrollment()
+    {
+        if (_enrollmentActive)
+            return;
+
+        _showEnrollment = false;
+        _message = null;
+
+        ClearEnrollmentForm();
+    }
+
+    private async Task StartEnrollmentAsync()
+    {
+        var userKey =
+            NormalizeUserKey(_newUserKey);
+
+        if (string.IsNullOrWhiteSpace(userKey))
+        {
+            _message =
+                "El user key es obligatorio.";
+            return;
+        }
+
+        if (_users.Any(
+            x => string.Equals(
+                x.UserKey,
+                userKey,
+                StringComparison.OrdinalIgnoreCase)) &&
+            !_overwrite)
+        {
+            _message =
+                $"Ya existe un usuario biométrico con user key '{userKey}'.";
+            return;
+        }
+
+        await RunBusyAsync(async () =>
+        {
+            var request =
+                new EnrollmentStartRequestDto
+                {
+                    UserKey = userKey,
+                    ExternalId =
+                        string.IsNullOrWhiteSpace(_newExternalId)
+                            ? null
+                            : _newExternalId.Trim(),
+                    Overwrite = _overwrite
+                };
+
+            var result =
+                await Biometric.StartEnrollmentAsync(
+                    request);
+
+            if (result is null ||
+                result.Active == false)
+            {
+                _message =
+                    result?.Message
+                    ?? "No fue posible iniciar el enrollment.";
+                return;
+            }
+
+            _newUserKey = userKey;
+
+            _enrollmentActive = true;
+
+            await RefreshEnrollmentStatusAsync();
+
+            StartEnrollmentPolling();
+
+            _message =
+                result.Message
+                ?? $"Enrollment iniciado para '{userKey}'.";
+        });
+    }
+
+    private async Task CaptureAsync()
+    {
+        await RunEnrollmentActionAsync(
+            Biometric.CaptureEnrollmentAsync,
+            "Muestra procesada.",
+            "No fue posible capturar la muestra.");
+    }
+
+    private async Task NextPoseAsync()
+    {
+        await RunEnrollmentActionAsync(
+            Biometric.NextEnrollmentAsync,
+            "Se avanzó a la siguiente etapa.",
+            "No fue posible avanzar a la siguiente etapa.");
+    }
+
+    private async Task PreviousPoseAsync()
+    {
+        await RunEnrollmentActionAsync(
+            Biometric.PreviousEnrollmentAsync,
+            "Se regresó a la etapa anterior.",
+            "No fue posible regresar a la etapa anterior.");
+    }
+
+    private async Task FinishEnrollmentAsync()
+    {
+        if (!CanFinishEnrollment())
+        {
+            _message =
+                "Todavía no se alcanzó el mínimo de muestras requerido.";
+            return;
+        }
+
+        var confirmed =
+            await JS.InvokeAsync<bool>(
+                "confirm",
+                "¿Finalizar el enrollment y guardar este usuario biométrico?");
+
+        if (!confirmed)
+            return;
+
+        await RunBusyAsync(async () =>
+        {
+            var result =
+                await Biometric.FinishEnrollmentAsync();
+
+            if (result is null)
+            {
+                _message =
+                    "No fue posible finalizar el enrollment.";
+                return;
+            }
+
+            _message =
+                result.Message
+                ?? "Enrollment finalizado correctamente.";
+
+            StopEnrollmentPolling();
+
+            _enrollmentActive = false;
+            _enrollmentStatus = null;
+
+            await Biometric.ReloadUsersAsync();
+            await LoadUsersAsync();
+
+            ClearEnrollmentForm();
+        });
+    }
+
+    private async Task CancelEnrollmentAsync()
+    {
+        var confirmed =
+            await JS.InvokeAsync<bool>(
+                "confirm",
+                "¿Cancelar el enrollment actual? Las muestras de esta sesión no se guardarán como un usuario terminado.");
+
+        if (!confirmed)
+            return;
+
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await Biometric.CancelEnrollmentAsync();
+
+            if (!success)
+            {
+                _message =
+                    "No fue posible cancelar el enrollment.";
+                return;
+            }
+
+            StopEnrollmentPolling();
+
+            _message =
+                "Enrollment cancelado correctamente.";
+
+            _enrollmentActive = false;
+            _enrollmentStatus = null;
+
+            ClearEnrollmentForm();
+
+            await LoadUsersAsync();
+        });
+    }
+
+    private async Task RunEnrollmentActionAsync(
+        Func<CancellationToken, Task<bool>> action,
+        string successMessage,
+        string failureMessage)
+    {
+        await RunBusyAsync(async () =>
+        {
+            var success =
+                await action(
+                    CancellationToken.None);
+
+            _message =
+                success
+                    ? successMessage
+                    : failureMessage;
+
+            if (success)
+            {
+                await RefreshEnrollmentStatusAsync();
+            }
+        });
+    }
+
+    private async Task RefreshEnrollmentStatusAsync()
+    {
+        var status =
+            await Biometric.GetEnrollmentStatusAsync();
+
+        _enrollmentStatus = status;
+
+        _enrollmentActive =
+            status?.Active == true;
+
+        if (!_enrollmentActive)
+        {
+            StopEnrollmentPolling();
+        }
+    }
+
+    private void StartEnrollmentPolling()
+    {
+        if (_enrollmentTimer is not null)
+            return;
+
+        _enrollmentTimer =
+            new PeriodicTimer(
+                TimeSpan.FromMilliseconds(750));
+
+        _ = PollEnrollmentAsync(
+            _cts?.Token ?? CancellationToken.None);
+    }
+
+    private void StopEnrollmentPolling()
+    {
+        _enrollmentTimer?.Dispose();
+        _enrollmentTimer = null;
+    }
+
+    private async Task PollEnrollmentAsync(
+        CancellationToken ct)
+    {
+        try
+        {
+            while (_enrollmentTimer is not null &&
+                   await _enrollmentTimer.WaitForNextTickAsync(ct))
+            {
+                if (_busy)
+                    continue;
+
+                await RefreshEnrollmentStatusAsync();
+
+                if (!_disposed)
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
+        }
+    }
+
+    private async Task RunBusyAsync(
+        Func<Task> action)
+    {
+        if (_busy)
+            return;
+
+        _busy = true;
+
+        try
+        {
+            await action();
+        }
+        catch (Exception ex)
+        {
+            _message =
+                $"Error: {ex.Message}";
+        }
+        finally
+        {
+            _busy = false;
+
+            if (!_disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+    }
+
+    private static bool IsModelReady(
+        BiometricUserDto user)
+    {
+        return user.SamplesCount > 0 &&
+               user.HasTemplate &&
+               (user.HasEmbedding ||
+                user.HasEmbeddings);
+    }
+
+    private static string NormalizeUserKey(
+        string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return string.Empty;
+
+        var normalized =
+            value.Trim()
+                 .ToLowerInvariant();
+
+        var chars =
+            normalized.Select(
+                c => char.IsLetterOrDigit(c) ||
+                     c == '-' ||
+                     c == '_'
+                    ? c
+                    : '_');
+
+        return string.Concat(chars);
+    }
+
+    private static string FormatUnixDate(
+        double? unixSeconds)
+    {
+        if (!unixSeconds.HasValue ||
+            unixSeconds.Value <= 0)
+        {
+            return "—";
+        }
+
+        try
+        {
+            var milliseconds =
+                checked((long)(
+                    unixSeconds.Value * 1000));
+
+            return DateTimeOffset
+                .FromUnixTimeMilliseconds(milliseconds)
+                .ToLocalTime()
+                .ToString("dd/MM/yyyy HH:mm");
+        }
+        catch
+        {
+            return "—";
+        }
+    }
+
+    private static string FormatStepName(
+        string key)
+    {
+        if (string.IsNullOrWhiteSpace(key))
+            return "—";
+
+        return key
+            .Replace('_', ' ');
+    }
+
+    private string EnrollmentStepText()
+    {
+        if (_enrollmentStatus?.StepNumber is null)
+            return "—";
+
+        if (_enrollmentStatus.TotalSteps is null)
+        {
+            return _enrollmentStatus.StepNumber.Value
+                .ToString();
+        }
+
+        return
+            $"{_enrollmentStatus.StepNumber}/{_enrollmentStatus.TotalSteps}";
+    }
+
+    private string EnrollmentSamplesText()
+    {
+        return
+            (_enrollmentStatus?.TotalSamples ?? 0)
+            .ToString();
+    }
+
+    private double StepProgressPercent()
+    {
+        var count =
+            _enrollmentStatus?.StepCount ?? 0;
+
+        var target =
+            _enrollmentStatus?.Target ?? 0;
+
+        if (target <= 0)
+            return 0;
+
+        return Math.Clamp(
+            count * 100.0 / target,
+            0,
+            100);
+    }
+
+    private double OverallProgressPercent()
+    {
+        var count =
+            _enrollmentStatus?.TotalSamples ?? 0;
+
+        var minimum =
+            _enrollmentStatus?.MinimumSamples ?? 0;
+
+        if (minimum <= 0)
+            return 0;
+
+        return Math.Clamp(
+            count * 100.0 / minimum,
+            0,
+            100);
+    }
+
+    private bool CanGoPrevious()
+    {
+        return (_enrollmentStatus?.StepIndex ?? 0) > 0;
+    }
+
+    private bool CanGoNext()
+    {
+        var current =
+            _enrollmentStatus?.StepNumber ?? 0;
+
+        var total =
+            _enrollmentStatus?.TotalSteps ?? 0;
+
+        return current > 0 &&
+               total > 0 &&
+               current < total;
+    }
+
+    private bool CanFinishEnrollment()
+    {
+        var samples =
+            _enrollmentStatus?.TotalSamples ?? 0;
+
+        var minimum =
+            _enrollmentStatus?.MinimumSamples ?? int.MaxValue;
+
+        return _enrollmentActive &&
+               minimum > 0 &&
+               samples >= minimum;
+    }
+
+    private void ClearEnrollmentForm()
+    {
+        _newUserKey = string.Empty;
+        _newExternalId = string.Empty;
+        _overwrite = false;
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+
+        StopEnrollmentPolling();
+
+        _cts?.Cancel();
+        _cts?.Dispose();
+    }
+}

@@ -1,0 +1,823 @@
+using SistemaBiometrico.Api.DTOs;
+
+namespace SistemaBiometrico.Api.Services;
+
+public sealed class CameraHostedService : BackgroundService
+{
+    private const int UnknownBiometricUserId = 1;
+
+    private readonly IServiceProvider _serviceProvider;
+    private readonly ILogger<CameraHostedService> _logger;
+    private readonly BiometricClient _biometric;
+    private readonly IEsp32LockService _lockController;
+
+    private readonly TimeSpan _pollingInterval;
+    private readonly TimeSpan _cooldownWindow;
+    private readonly TimeSpan _maxDecisionAge;
+
+    /*
+     * Última transición biométrica procesada.
+     */
+    private string? _lastEventSignature;
+
+    /*
+     * Seguridad de arranque.
+     *
+     * El servicio debe observar primero ausencia real
+     * de rostro (TrackId <= 0) antes de permitir una
+     * apertura física.
+     */
+    private bool _hardwareArmed;
+
+    /*
+     * Máximo un intento de apertura física por TrackId.
+     *
+     * Si la identidad fluctúa o el estado locked cambia
+     * temporalmente, no volvemos a accionar la puerta
+     * mientras continúe el mismo track facial.
+     */
+    private int? _hardwareAttemptedTrackId;
+
+    public CameraHostedService(
+        IServiceProvider serviceProvider,
+        ILogger<CameraHostedService> logger,
+        BiometricClient biometric,
+        IEsp32LockService lockController,
+        IConfiguration config)
+    {
+        _serviceProvider =
+            serviceProvider;
+
+        _logger =
+            logger;
+
+        _biometric =
+            biometric;
+
+        _lockController =
+            lockController;
+
+        var pollingMs =
+            config.GetValue<int>(
+                "Biometric:PollingIntervalMs",
+                500);
+
+        var cooldownSeconds =
+            config.GetValue<int>(
+                "Biometric:EventCooldownSeconds",
+                5);
+
+        var maxDecisionAgeSeconds =
+            config.GetValue<int>(
+                "Biometric:MaxDecisionAgeSeconds",
+                3);
+
+        pollingMs =
+            Math.Clamp(
+                pollingMs,
+                200,
+                5000);
+
+        cooldownSeconds =
+            Math.Clamp(
+                cooldownSeconds,
+                1,
+                300);
+
+        maxDecisionAgeSeconds =
+            Math.Clamp(
+                maxDecisionAgeSeconds,
+                1,
+                30);
+
+        _pollingInterval =
+            TimeSpan.FromMilliseconds(
+                pollingMs);
+
+        _cooldownWindow =
+            TimeSpan.FromSeconds(
+                cooldownSeconds);
+
+        _maxDecisionAge =
+            TimeSpan.FromSeconds(
+                maxDecisionAgeSeconds);
+
+        /*
+         * Fail-safe lógico.
+         *
+         * Después de cada arranque se exige primero
+         * observar ausencia de rostro.
+         */
+        _hardwareArmed = false;
+        _hardwareAttemptedTrackId = null;
+    }
+
+    protected override async Task ExecuteAsync(
+        CancellationToken stoppingToken)
+    {
+        _logger.LogInformation(
+            "[Poller] Iniciado. " +
+            "Intervalo={Interval}ms | " +
+            "Cooldown={Cooldown}s | " +
+            "MaxDecisionAge={MaxDecisionAge}s | " +
+            "DoorControlEnabled={DoorEnabled}",
+            _pollingInterval.TotalMilliseconds,
+            _cooldownWindow.TotalSeconds,
+            _maxDecisionAge.TotalSeconds,
+            _lockController.Enabled);
+
+        _logger.LogInformation(
+            "[Poller] Control físico inicia DESARMADO. " +
+            "Debe observarse TrackId <= 0 antes de una apertura.");
+
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            try
+            {
+                await PollCycleAsync(
+                    stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "[Poller] Error en ciclo de polling.");
+            }
+
+            try
+            {
+                await Task.Delay(
+                    _pollingInterval,
+                    stoppingToken);
+            }
+            catch (OperationCanceledException)
+                when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+
+        _logger.LogInformation(
+            "[Poller] Detenido.");
+    }
+
+    private async Task PollCycleAsync(
+        CancellationToken ct)
+    {
+        var access =
+            await _biometric
+                .GetCurrentAccessAsync(ct);
+
+        var recognition =
+            await _biometric
+                .GetCurrentRecognitionAsync(ct);
+
+        if (access is null
+            ||
+            recognition is null)
+        {
+            /*
+             * Una interrupción de FastAPI no rearma ni
+             * resetea el sistema.
+             */
+            return;
+        }
+
+        // ========================================================
+        // 1. CONSISTENCIA DE TRACK
+        // ========================================================
+
+        if (access.TrackId
+            != recognition.TrackId)
+        {
+            _logger.LogDebug(
+                "[Poller] Track inconsistente. " +
+                "AccessTrack={AccessTrack} | " +
+                "RecognitionTrack={RecognitionTrack}",
+                access.TrackId,
+                recognition.TrackId);
+
+            return;
+        }
+
+        // ========================================================
+        // 2. AUSENCIA REAL DE ROSTRO
+        // ========================================================
+
+        if (access.TrackId <= 0)
+        {
+            ResetEventState();
+
+            _hardwareAttemptedTrackId =
+                null;
+
+            if (!_hardwareArmed)
+            {
+                _hardwareArmed = true;
+
+                _logger.LogInformation(
+                    "[Poller] Control físico ARMADO. " +
+                    "Se observó estado sin track facial.");
+            }
+
+            return;
+        }
+
+        // ========================================================
+        // 3. TIMESTAMPS VÁLIDOS
+        // ========================================================
+
+        if (!IsValidUnixTimestamp(
+                access.Timestamp)
+            ||
+            !IsValidUnixTimestamp(
+                recognition.Timestamp))
+        {
+            _logger.LogWarning(
+                "[Poller] Timestamp biométrico inválido. " +
+                "AccessTimestamp={AccessTimestamp} | " +
+                "RecognitionTimestamp={RecognitionTimestamp} | " +
+                "Track={TrackId}",
+                access.Timestamp,
+                recognition.Timestamp,
+                access.TrackId);
+
+            return;
+        }
+
+        // ========================================================
+        // 4. COHERENCIA TEMPORAL ENTRE RESPUESTAS
+        // ========================================================
+
+        var timestampDelta =
+            Math.Abs(
+                access.Timestamp
+                -
+                recognition.Timestamp);
+
+        if (timestampDelta >
+            _maxDecisionAge.TotalSeconds)
+        {
+            _logger.LogDebug(
+                "[Poller] Access/Recognition temporalmente " +
+                "inconsistentes. Delta={Delta:F3}s | " +
+                "Track={TrackId}",
+                timestampDelta,
+                access.TrackId);
+
+            return;
+        }
+
+        // ========================================================
+        // 5. FRESCURA
+        // ========================================================
+
+        var nowUnix =
+            DateTimeOffset.UtcNow
+                .ToUnixTimeMilliseconds()
+            / 1000.0;
+
+        var accessAgeSeconds =
+            nowUnix
+            -
+            access.Timestamp;
+
+        var recognitionAgeSeconds =
+            nowUnix
+            -
+            recognition.Timestamp;
+
+        if (accessAgeSeconds < -1.0
+            ||
+            recognitionAgeSeconds < -1.0)
+        {
+            _logger.LogWarning(
+                "[Poller] Timestamp biométrico en el futuro. " +
+                "AccessAge={AccessAge:F3}s | " +
+                "RecognitionAge={RecognitionAge:F3}s | " +
+                "Track={TrackId}",
+                accessAgeSeconds,
+                recognitionAgeSeconds,
+                access.TrackId);
+
+            return;
+        }
+
+        if (accessAgeSeconds >
+                _maxDecisionAge.TotalSeconds
+            ||
+            recognitionAgeSeconds >
+                _maxDecisionAge.TotalSeconds)
+        {
+            _logger.LogDebug(
+                "[Poller] Estado biométrico antiguo ignorado. " +
+                "AccessAge={AccessAge:F3}s | " +
+                "RecognitionAge={RecognitionAge:F3}s | " +
+                "Track={TrackId}",
+                accessAgeSeconds,
+                recognitionAgeSeconds,
+                access.TrackId);
+
+            return;
+        }
+
+        // ========================================================
+        // 6. EVENTO DE NEGOCIO
+        // ========================================================
+
+        var eventDto =
+            DetectDefinitiveEvent(
+                access,
+                recognition);
+
+        if (eventDto is null)
+        {
+            /*
+             * IMPORTANTE:
+             *
+             * Ya NO reseteamos _lastEventSignature aquí.
+             *
+             * Una fluctuación momentánea locked -> candidato
+             * -> locked del mismo track no debe producir una
+             * segunda apertura después del cooldown.
+             *
+             * El reset ocurre cuando TrackId <= 0.
+             */
+            return;
+        }
+
+        var eventSignature =
+            BuildEventSignature(
+                eventDto,
+                access.TrackId);
+
+        // ========================================================
+        // 7. DEDUPLICACIÓN POR TRANSICIÓN
+        // ========================================================
+
+        if (string.Equals(
+            eventSignature,
+            _lastEventSignature,
+            StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _lastEventSignature =
+            eventSignature;
+
+        // ========================================================
+        // 8. AUDITORÍA
+        // ========================================================
+
+        await using var scope =
+            _serviceProvider
+                .CreateAsyncScope();
+
+        /*
+         * Resolvemos la implementación concreta porque necesitamos
+         * también el ID del registro recién creado.
+         *
+         * IAccessAuditService sigue existiendo sin cambios para
+         * mantener compatibilidad con el resto del backend.
+         */
+        var audit =
+            scope.ServiceProvider
+                .GetRequiredService<AccessAuditService>();
+
+        var auditResult =
+            await audit
+                .ProcessEventWithResultAsync(
+                    eventDto,
+                    ct);
+
+        if (!auditResult.Persisted)
+        {
+            _logger.LogDebug(
+                "[Poller] Evento ignorado por auditoría/cooldown | " +
+                "EventType={EventType} | " +
+                "Identity={Identity} | " +
+                "Track={TrackId}",
+                eventDto.EventType,
+                eventDto.Identity ?? "N/A",
+                access.TrackId);
+
+            return;
+        }
+
+        _logger.LogInformation(
+            "[Poller] Evento {EventType} persistido | " +
+            "RegistroId={RegistroId} | " +
+            "Identity={Identity} | " +
+            "UsuarioModeloIAId={UsuarioModeloIAId} | " +
+            "Track={TrackId}",
+            eventDto.EventType,
+            auditResult.RegistroAccesoId,
+            eventDto.Identity ?? "N/A",
+            auditResult.UsuarioModeloIAId,
+            access.TrackId);
+
+        // ========================================================
+        // 9. CONTROL FÍSICO
+        // ========================================================
+
+        if (!IsPhysicalUnlockEligible(
+                eventDto,
+                auditResult))
+        {
+            return;
+        }
+
+        /*
+         * Protección de arranque.
+         */
+        if (!_hardwareArmed)
+        {
+            _logger.LogWarning(
+                "[Door] Access granted para {Identity}, " +
+                "pero hardware aún NO está armado. " +
+                "Retire el rostro de la cámara y vuelva a intentarlo.",
+                eventDto.Identity);
+
+            return;
+        }
+
+        /*
+         * Máximo un intento de apertura por track continuo.
+         */
+        if (_hardwareAttemptedTrackId
+            == access.TrackId)
+        {
+            _logger.LogWarning(
+                "[Door] Track {TrackId} ya intentó accionar " +
+                "la cerradura. No se repetirá.",
+                access.TrackId);
+
+            return;
+        }
+
+        _hardwareAttemptedTrackId =
+            access.TrackId;
+
+        if (!_lockController.Enabled)
+        {
+            _logger.LogWarning(
+                "[Door] Evento válido RegistroId={RegistroId}, " +
+                "pero DoorControl está DESHABILITADO.",
+                auditResult.RegistroAccesoId);
+
+            return;
+        }
+
+        var registroId =
+            auditResult.RegistroAccesoId!.Value;
+
+        _logger.LogInformation(
+            "[Door] AUTORIZACIÓN FÍSICA | " +
+            "RegistroId={RegistroId} | " +
+            "Identity={Identity} | " +
+            "UsuarioModeloIAId={UsuarioModeloIAId} | " +
+            "Track={TrackId}",
+            registroId,
+            eventDto.Identity,
+            auditResult.UsuarioModeloIAId,
+            access.TrackId);
+
+        var opened =
+            await _lockController
+                .OpenAsync(
+                    registroId,
+                    ct);
+
+        if (opened)
+        {
+            _logger.LogInformation(
+                "[Door] APERTURA CONFIRMADA POR ESP32 | " +
+                "RegistroId={RegistroId} | Identity={Identity}",
+                registroId,
+                eventDto.Identity);
+
+            return;
+        }
+
+        /*
+         * Fail closed:
+         *
+         * si no existe ACK, no asumimos que la puerta abrió.
+         */
+        _logger.LogError(
+            "[Door] FALLO DE ACTUACIÓN | " +
+            "RegistroId={RegistroId} | Identity={Identity}. " +
+            "No se recibió confirmación válida del ESP32.",
+            registroId,
+            eventDto.Identity);
+    }
+
+    private static bool IsPhysicalUnlockEligible(
+        BiometricEventDto eventDto,
+        AccessAuditResult auditResult)
+    {
+        if (!string.Equals(
+                eventDto.EventType,
+                "access_granted",
+                StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!eventDto.Granted)
+        {
+            return false;
+        }
+
+        if (!eventDto.IsLive)
+        {
+            return false;
+        }
+
+        if (!string.Equals(
+                eventDto.IdentityState?.Trim(),
+                "locked",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (string.IsNullOrWhiteSpace(
+            eventDto.Identity))
+        {
+            return false;
+        }
+
+        if (!auditResult.IdentityResolved)
+        {
+            return false;
+        }
+
+        if (auditResult.RegistroAccesoId
+            is null
+            or <= 0)
+        {
+            return false;
+        }
+
+        if (auditResult.UsuarioModeloIAId
+            is null
+            or <= UnknownBiometricUserId)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static BiometricEventDto? DetectDefinitiveEvent(
+        AccessDecisionDto access,
+        RecognitionResultDto recognition)
+    {
+        var identityState =
+            recognition.IdentityState?
+                .Trim()
+                .ToLowerInvariant();
+
+        var accessReason =
+            access.Reason?
+                .Trim()
+                .ToLowerInvariant();
+
+        // ========================================================
+        // A. ACCESO CONCEDIDO
+        // ========================================================
+
+        if (access.Granted
+            &&
+            recognition.IsLive
+            &&
+            identityState == "locked"
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity))
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "access_granted",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    true,
+
+                Reason:
+                    access.Reason
+                    ?? "access_granted",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    true,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+        // ========================================================
+        // B. SPOOF
+        // ========================================================
+
+        if (!access.Granted
+            &&
+            !recognition.IsLive
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity))
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "spoof_detected",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "liveness_failed",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    false,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+        // ========================================================
+        // C. DESCONOCIDO
+        // ========================================================
+
+        /*
+         * Algunas versiones del motor han utilizado tanto
+         * "unknown" como "lost" para un rostro real no vinculado.
+         *
+         * El filtro fuerte aquí es:
+         *
+         * - TrackId ya fue validado > 0
+         * - estados recientes
+         * - access.Granted == false
+         * - identity == null
+         * - reason == unknown_user
+         */
+        if (!access.Granted
+            &&
+            string.IsNullOrWhiteSpace(
+                access.Identity)
+            &&
+            (
+                identityState == "unknown"
+                ||
+                identityState == "lost"
+            )
+            &&
+            accessReason == "unknown_user")
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "unknown_user",
+
+                Identity:
+                    null,
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "unknown_user",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    recognition.IsLive,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+        // ========================================================
+        // D. ACCESO DENEGADO
+        // ========================================================
+
+        if (!access.Granted
+            &&
+            !string.IsNullOrWhiteSpace(
+                access.Identity)
+            &&
+            recognition.IsLive)
+        {
+            return new BiometricEventDto(
+                EventType:
+                    "access_denied",
+
+                Identity:
+                    access.Identity.Trim(),
+
+                Granted:
+                    false,
+
+                Reason:
+                    access.Reason
+                    ?? "denied",
+
+                Confidence:
+                    ToConfidenceFloat(
+                        recognition.Confidence),
+
+                IsLive:
+                    true,
+
+                IdentityState:
+                    recognition.IdentityState,
+
+                Timestamp:
+                    DateTime.UtcNow);
+        }
+
+        return null;
+    }
+
+    private static string BuildEventSignature(
+        BiometricEventDto eventDto,
+        int trackId)
+    {
+        var identity =
+            string.IsNullOrWhiteSpace(
+                eventDto.Identity)
+                ? "unknown"
+                : eventDto.Identity
+                    .Trim()
+                    .ToLowerInvariant();
+
+        return string.Concat(
+            eventDto.EventType,
+            "|",
+            identity,
+            "|",
+            trackId);
+    }
+
+    private void ResetEventState()
+    {
+        _lastEventSignature =
+            null;
+    }
+
+    private static bool IsValidUnixTimestamp(
+        double timestamp)
+    {
+        return !double.IsNaN(timestamp)
+            &&
+            !double.IsInfinity(timestamp)
+            &&
+            timestamp > 0.0;
+    }
+
+    private static float ToConfidenceFloat(
+        double confidence)
+    {
+        if (double.IsNaN(confidence)
+            ||
+            double.IsInfinity(confidence))
+        {
+            return 0.0f;
+        }
+
+        return (float)Math.Clamp(
+            confidence,
+            0.0,
+            1.0);
+    }
+}

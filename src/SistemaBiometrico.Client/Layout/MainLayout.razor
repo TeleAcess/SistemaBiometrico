@@ -1,4 +1,4 @@
-﻿@inherits LayoutComponentBase
+@inherits LayoutComponentBase
 @inject AuthService Session
 @inject PageHeaderState Header
 @inject NavigationManager Nav
@@ -6,104 +6,195 @@
 
 <div class="app-shell">
 
-    <aside class="sidebar @(sidebarCollapsed ? "collapsed" : "") @(sidebarMobileOpen ? "mobile-open" : "")" id="sidebar">
+    <aside class="sidebar @(sidebarCollapsed ? "collapsed" : "") @(sidebarMobileOpen ? "mobile-open" : "")"
+           id="sidebar">
+
         <div class="sidebar-header">
             <div class="logo-mark logo-mark-img">
                 <img src="images/logo.png" alt="TeleAccess">
             </div>
+
             <div class="brand-text">
-                <div class="name">Tele<span>Access</span></div>
-                <div class="tagline">Control de Acceso Inteligente</div>
+                <div class="name">
+                    Tele<span>Access</span>
+                </div>
+                <div class="tagline">
+                    Control de Acceso Inteligente
+                </div>
             </div>
         </div>
 
         <nav class="sidebar-nav">
+
             @if (Session.IsAdmin)
             {
-                <a href="dashboard" class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
-                    <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
+                <a href="dashboard"
+                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span>Dashboard</span>
                 </a>
-                <a href="camera" class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
-                    <i class="fa-solid fa-camera"></i><span>Cámara</span>
+
+                <a href="camera"
+                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Cámara</span>
                 </a>
-                <a href="security" class="nav-item @(Header.ActivePage == "security" ? "active" : "")">
-                    <i class="fa-solid fa-shield-halved"></i><span>Seguridad</span>
+
+                <a href="security"
+                   class="nav-item @(Header.ActivePage == "security" ? "active" : "")">
+                    <i class="fa-solid fa-shield-halved"></i>
+                    <span>Seguridad</span>
                 </a>
-                <a href="reports" class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
-                    <i class="fa-solid fa-file-lines"></i><span>Reportes</span>
+
+                <a href="biometric-users"
+                   class="nav-item @(Header.ActivePage == "biometric-users" ? "active" : "")">
+                    <i class="fa-solid fa-users-viewfinder"></i>
+                    <span>Usuarios biométricos</span>
                 </a>
-                <a href="account" class="nav-item @(Header.ActivePage == "account" ? "active" : "")">
-                    <i class="fa-solid fa-user-gear"></i><span>Mi cuenta</span>
+
+                <a href="reports"
+                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
+                    <i class="fa-solid fa-file-lines"></i>
+                    <span>Reportes</span>
+                </a>
+
+                <a href="account"
+                   class="nav-item @(Header.ActivePage == "account" ? "active" : "")">
+                    <i class="fa-solid fa-user-gear"></i>
+                    <span>Mi cuenta</span>
                 </a>
             }
             else
             {
-                <a href="camera" class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
-                    <i class="fa-solid fa-camera"></i><span>Cámara</span>
+                <a href="camera"
+                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
+                    <i class="fa-solid fa-camera"></i>
+                    <span>Cámara</span>
                 </a>
-                <a href="dashboard" class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
-                    <i class="fa-solid fa-gauge-high"></i><span>Dashboard</span>
+
+                <a href="dashboard"
+                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
+                    <i class="fa-solid fa-gauge-high"></i>
+                    <span>Dashboard</span>
                 </a>
-                <a href="reports" class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
-                    <i class="fa-solid fa-file-lines"></i><span>Reportes</span>
+
+                <a href="reports"
+                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
+                    <i class="fa-solid fa-file-lines"></i>
+                    <span>Reportes</span>
                 </a>
-                <a href="profile" class="nav-item @(Header.ActivePage == "profile" ? "active" : "")">
-                    <i class="fa-solid fa-user"></i><span>Mi perfil</span>
+
+                <a href="profile"
+                   class="nav-item @(Header.ActivePage == "profile" ? "active" : "")">
+                    <i class="fa-solid fa-user"></i>
+                    <span>Mi perfil</span>
                 </a>
             }
+
         </nav>
 
         <div class="sidebar-footer">
-            <a href="login" class="nav-item" @onclick="CerrarSesion" @onclick:preventDefault="true">
-                <i class="fa-solid fa-right-from-bracket"></i><span>Cerrar sesión</span>
+            <a href="login"
+               class="nav-item"
+               @onclick="CerrarSesion"
+               @onclick:preventDefault="true">
+                <i class="fa-solid fa-right-from-bracket"></i>
+                <span>Cerrar sesión</span>
             </a>
         </div>
     </aside>
 
     <div class="main-content">
+
         <div class="topbar">
+
             <div class="topbar-left">
-                <button class="sidebar-toggle" id="sidebarToggle" @onclick="ToggleSidebar"><i class="fa-solid fa-bars"></i></button>
+
+                <button class="sidebar-toggle"
+                        id="sidebarToggle"
+                        @onclick="ToggleSidebar">
+                    <i class="fa-solid fa-bars"></i>
+                </button>
+
                 <div>
-                    <div class="page-title">@Header.Title</div>
-                    <div class="page-subtitle">@Header.Subtitle</div>
+                    <div class="page-title">
+                        @Header.Title
+                    </div>
+
+                    <div class="page-subtitle">
+                        @Header.Subtitle
+                    </div>
                 </div>
+
             </div>
+
             <div class="topbar-right">
-                <span class="topbar-clock" id="liveClock">@relojTexto</span>
+
+                <span class="topbar-clock"
+                      id="liveClock">
+                    @relojTexto
+                </span>
+
                 <div style="position:relative;">
-                    <button class="avatar-btn" id="avatarBtn" @onclick="ToggleDropdown" @onclick:stopPropagation="true">@Session.AvatarInitial</button>
-                    <div class="dropdown-menu @(dropdownOpen ? "active" : "")" id="dropdownMenu">
+
+                    <button class="avatar-btn"
+                            id="avatarBtn"
+                            @onclick="ToggleDropdown"
+                            @onclick:stopPropagation="true">
+                        @Session.AvatarInitial
+                    </button>
+
+                    <div class="dropdown-menu @(dropdownOpen ? "active" : "")"
+                         id="dropdownMenu">
+
                         @if (Session.IsAdmin)
                         {
-                            <a href="account"><i class="fa-solid fa-user"></i> Mi cuenta</a>
+                            <a href="account">
+                                <i class="fa-solid fa-user"></i>
+                                Mi cuenta
+                            </a>
                         }
                         else
                         {
-                            <a href="profile"><i class="fa-solid fa-user"></i> Mi perfil</a>
+                            <a href="profile">
+                                <i class="fa-solid fa-user"></i>
+                                Mi perfil
+                            </a>
                         }
-                        <a href="login" class="danger" @onclick="CerrarSesion" @onclick:preventDefault="true"><i class="fa-solid fa-right-from-bracket"></i> Cerrar sesión</a>
+
+                        <a href="login"
+                           class="danger"
+                           @onclick="CerrarSesion"
+                           @onclick:preventDefault="true">
+                            <i class="fa-solid fa-right-from-bracket"></i>
+                            Cerrar sesión
+                        </a>
+
                     </div>
                 </div>
+
             </div>
         </div>
 
-        <div class="page-body fade-in" @onclick="CerrarDropdownSiAbierto">
+        <div class="page-body fade-in"
+             @onclick="CerrarDropdownSiAbierto">
             @Body
         </div>
+
     </div>
 </div>
 
 @code {
-    private bool sidebarCollapsed = false;
-    private bool sidebarMobileOpen = false;
-    private bool dropdownOpen = false;
-    private string relojTexto = "";
+    private bool sidebarCollapsed;
+    private bool sidebarMobileOpen;
+    private bool dropdownOpen;
+
+    private string relojTexto = string.Empty;
+
     private Timer? relojTimer;
 
     protected override void OnInitialized()
     {
-        // Equivalente a los "before_request" de Flask que exigían sesión activa.
         if (!Session.IsAuthenticated)
         {
             Nav.NavigateTo("login");
@@ -113,47 +204,60 @@
         Header.OnChange += StateHasChanged;
 
         ActualizarReloj();
-        relojTimer = new Timer(_ =>
-        {
-            ActualizarReloj();
-            InvokeAsync(StateHasChanged);
-        }, null, 0, 1000);
+
+        relojTimer = new Timer(
+            _ =>
+            {
+                ActualizarReloj();
+                InvokeAsync(StateHasChanged);
+            },
+            null,
+            0,
+            1000);
     }
 
     private void ActualizarReloj()
     {
         var now = DateTime.Now;
-        relojTexto = $"{now:dd/MM/yyyy}  {now:HH:mm:ss}";
+
+        relojTexto =
+            $"{now:dd/MM/yyyy}  {now:HH:mm:ss}";
     }
 
     private void ToggleSidebar()
     {
-        // static/js/app.js distinguía escritorio (collapsed) de móvil (mobile-open)
-        // según el ancho de la ventana; en Blazor no leemos innerWidth directamente,
-        // así que alternamos ambos y el CSS responsive (@media max-width:768px)
-        // decide cuál se aplica visualmente, igual que en el original.
         sidebarCollapsed = !sidebarCollapsed;
         sidebarMobileOpen = !sidebarMobileOpen;
     }
 
-    private void ToggleDropdown() => dropdownOpen = !dropdownOpen;
+    private void ToggleDropdown()
+    {
+        dropdownOpen = !dropdownOpen;
+    }
 
     private void CerrarDropdownSiAbierto()
     {
-        if (dropdownOpen) dropdownOpen = false;
+        if (dropdownOpen)
+        {
+            dropdownOpen = false;
+        }
     }
 
     private async Task CerrarSesion()
     {
         Session.Logout();
+
         await Task.Delay(100);
+
         Nav.NavigateTo("login");
+
         Nav.Refresh(forceReload: true);
     }
 
     public void Dispose()
     {
         Header.OnChange -= StateHasChanged;
+
         relojTimer?.Dispose();
     }
 }

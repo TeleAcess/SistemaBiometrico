@@ -14,7 +14,8 @@ using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-QuestPDF.Settings.License = LicenseType.Community;
+QuestPDF.Settings.License =
+    LicenseType.Community;
 
 
 // ============================================================
@@ -79,9 +80,46 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     DbInitializer>();
 
+
+// ============================================================
+// AUDITORÍA DE ACCESO
+// ============================================================
+
+/*
+ * Registramos primero la implementación concreta.
+ *
+ * CameraHostedService necesita AccessAuditService directamente
+ * porque utiliza ProcessEventWithResultAsync() para obtener el
+ * RegistrosAcceso.Id recién generado.
+ */
 builder.Services.AddScoped<
-    IAccessAuditService,
     AccessAuditService>();
+
+/*
+ * Los consumidores existentes que utilizan IAccessAuditService
+ * reciben exactamente la misma instancia scoped.
+ */
+builder.Services.AddScoped<
+    IAccessAuditService>(
+        serviceProvider =>
+            serviceProvider
+                .GetRequiredService<
+                    AccessAuditService>());
+
+
+// ============================================================
+// CONTROL FÍSICO ESP32
+// ============================================================
+
+/*
+ * Un único controlador serial para todo el backend.
+ *
+ * Esp32LockService protege internamente el puerto mediante
+ * SemaphoreSlim, evitando escrituras concurrentes.
+ */
+builder.Services.AddSingleton<
+    IEsp32LockService,
+    Esp32LockService>();
 
 
 // ============================================================
@@ -93,10 +131,12 @@ builder.Services.AddHttpClient<BiometricClient>(
     {
         var configuration =
             serviceProvider
-                .GetRequiredService<IConfiguration>();
+                .GetRequiredService<
+                    IConfiguration>();
 
         var baseUrl =
-            configuration["Biometric:BaseUrl"]
+            configuration[
+                "Biometric:BaseUrl"]
             ?? "http://127.0.0.1:8100";
 
         http.BaseAddress =
@@ -120,7 +160,8 @@ builder.Services.AddHostedService<
 // ============================================================
 
 var secretKey =
-    builder.Configuration["Jwt:SecretKey"]
+    builder.Configuration[
+        "Jwt:SecretKey"]
     ?? throw new InvalidOperationException(
         "JWT SecretKey no configurada. " +
         "Ejecuta: dotnet user-secrets set " +
@@ -129,7 +170,8 @@ var secretKey =
 
 builder.Services
     .AddAuthentication(
-        JwtBearerDefaults.AuthenticationScheme)
+        JwtBearerDefaults
+            .AuthenticationScheme)
     .AddJwtBearer(
         options =>
         {
@@ -153,8 +195,9 @@ builder.Services
 
                     IssuerSigningKey =
                         new SymmetricSecurityKey(
-                            Encoding.UTF8.GetBytes(
-                                secretKey)),
+                            Encoding.UTF8
+                                .GetBytes(
+                                    secretKey)),
 
                     ClockSkew =
                         TimeSpan.Zero
@@ -171,7 +214,8 @@ builder.Services
                             {
                                 Console.WriteLine(
                                     "[JWT Auth Failed] " +
-                                    context.Exception.Message);
+                                    context.Exception
+                                        .Message);
                             }
 
                             return Task.CompletedTask;
@@ -233,7 +277,8 @@ builder.Services.AddRateLimiter(
     });
 
 
-var app = builder.Build();
+var app =
+    builder.Build();
 
 
 // ============================================================
@@ -291,7 +336,8 @@ using (var scope =
 {
     var initializer =
         scope.ServiceProvider
-            .GetRequiredService<DbInitializer>();
+            .GetRequiredService<
+                DbInitializer>();
 
     await initializer.SeedAsync();
 }
@@ -322,13 +368,16 @@ app.MapGet(
             new
             {
                 status = "healthy",
-                timestamp = DateTime.UtcNow,
+                timestamp =
+                    DateTime.UtcNow,
                 environment =
                     app.Environment
                         .EnvironmentName
             }))
-    .WithName("HealthCheck")
-    .WithTags("Sistema");
+    .WithName(
+        "HealthCheck")
+    .WithTags(
+        "Sistema");
 
 
 // ============================================================
@@ -359,8 +408,10 @@ app.MapGet(
             "image/jpeg",
             enableRangeProcessing: false);
     })
-    .WithName("GetCameraFrame")
-    .WithTags("Cámara")
+    .WithName(
+        "GetCameraFrame")
+    .WithTags(
+        "Cámara")
     .WithSummary(
         "Frame limpio de cámara vía TeleAccess FastAPI")
     .Produces(
@@ -395,8 +446,10 @@ app.MapGet(
                 version,
                 licencia));
     })
-    .WithName("GetSystemConfig")
-    .WithTags("Sistema")
+    .WithName(
+        "GetSystemConfig")
+    .WithTags(
+        "Sistema")
     .WithSummary(
         "Información estática del sistema")
     .Produces<SystemConfigDto>(
@@ -458,7 +511,8 @@ app.MapGet(
 
         var nombre =
             persona is not null
-                ? $"{persona.Nombre} {persona.Apellido}"
+                ? $"{persona.Nombre} " +
+                  $"{persona.Apellido}"
                     .Trim()
                 : admin.Usuario;
 
@@ -485,8 +539,10 @@ app.MapGet(
                         .ToUniversalTime()
                         .ToString("O")));
     })
-    .WithName("GetAdminContact")
-    .WithTags("Sistema")
+    .WithName(
+        "GetAdminContact")
+    .WithTags(
+        "Sistema")
     .WithSummary(
         "Datos del administrador principal")
     .Produces<UserProfileDto>(

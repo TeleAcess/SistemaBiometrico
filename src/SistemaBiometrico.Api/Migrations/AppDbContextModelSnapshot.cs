@@ -15,7 +15,7 @@ namespace SistemaBiometrico.Api.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.10");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.11");
 
             modelBuilder.Entity("SistemaBiometrico.Api.Entities.Incidencias", b =>
                 {
@@ -82,14 +82,12 @@ namespace SistemaBiometrico.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("UsuariosModeloIAId")
-                        .HasColumnType("INTEGER");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("IdUsuariosSistema");
+                    b.HasIndex("IdUsuariosModeloIA")
+                        .IsUnique();
 
-                    b.HasIndex("UsuariosModeloIAId");
+                    b.HasIndex("IdUsuariosSistema");
 
                     b.ToTable("Personas");
                 });
@@ -119,6 +117,10 @@ namespace SistemaBiometrico.Api.Migrations
                     b.Property<int>("IdUsuario")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("IdUsuarioModeloIA")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("UsuarioModeloIAId");
+
                     b.Property<float>("NivelConfianza")
                         .HasColumnType("REAL");
 
@@ -126,12 +128,9 @@ namespace SistemaBiometrico.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<int?>("UsuarioModeloIAId")
-                        .HasColumnType("INTEGER");
-
                     b.HasKey("Id");
 
-                    b.HasIndex("UsuarioModeloIAId");
+                    b.HasIndex("IdUsuarioModeloIA");
 
                     b.ToTable("RegistrosAcceso");
                 });
@@ -237,8 +236,16 @@ namespace SistemaBiometrico.Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("BiometricUserKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Cargo")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ExternalId")
+                        .HasMaxLength(128)
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("FechaCreacion")
@@ -256,6 +263,12 @@ namespace SistemaBiometrico.Api.Migrations
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BiometricUserKey")
+                        .IsUnique();
+
+                    b.HasIndex("ExternalId")
+                        .IsUnique();
 
                     b.ToTable("UsuariosModeloIA");
 
@@ -327,13 +340,16 @@ namespace SistemaBiometrico.Api.Migrations
 
             modelBuilder.Entity("SistemaBiometrico.Api.Entities.Persona", b =>
                 {
+                    b.HasOne("SistemaBiometrico.Api.Entities.UsuariosModeloIA", "UsuarioModeloIA")
+                        .WithOne("Persona")
+                        .HasForeignKey("SistemaBiometrico.Api.Entities.Persona", "IdUsuariosModeloIA")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SistemaBiometrico.Api.Entities.UsuariosSistema", "UsuarioSistema")
                         .WithMany("Personas")
                         .HasForeignKey("IdUsuariosSistema");
 
-                    b.HasOne("SistemaBiometrico.Api.Entities.UsuariosModeloIA", null)
-                        .WithMany("Personas")
-                        .HasForeignKey("UsuariosModeloIAId");
+                    b.Navigation("UsuarioModeloIA");
 
                     b.Navigation("UsuarioSistema");
                 });
@@ -342,7 +358,8 @@ namespace SistemaBiometrico.Api.Migrations
                 {
                     b.HasOne("SistemaBiometrico.Api.Entities.UsuariosModeloIA", "UsuarioModeloIA")
                         .WithMany("RegistrosAcceso")
-                        .HasForeignKey("UsuarioModeloIAId");
+                        .HasForeignKey("IdUsuarioModeloIA")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("UsuarioModeloIA");
                 });
@@ -381,7 +398,7 @@ namespace SistemaBiometrico.Api.Migrations
 
             modelBuilder.Entity("SistemaBiometrico.Api.Entities.UsuariosModeloIA", b =>
                 {
-                    b.Navigation("Personas");
+                    b.Navigation("Persona");
 
                     b.Navigation("RegistrosAcceso");
                 });

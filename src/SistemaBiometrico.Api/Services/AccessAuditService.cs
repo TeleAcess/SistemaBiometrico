@@ -6,14 +6,23 @@ using System.Collections.Concurrent;
 
 namespace SistemaBiometrico.Api.Services;
 
-public class AccessAuditService : IAccessAuditService
+public sealed record AccessAuditResult(
+    bool Persisted,
+    long? RegistroAccesoId,
+    int? UsuarioModeloIAId,
+    bool IdentityResolved);
+
+public sealed class AccessAuditService : IAccessAuditService
 {
+    private const int UnknownBiometricUserId = 1;
+
     private readonly IServiceProvider _serviceProvider;
     private readonly ILogger<AccessAuditService> _logger;
     private readonly TimeSpan _cooldownWindow;
 
-    // Cooldown en memoria: identityKey -> último UTC persistido
-    private static readonly ConcurrentDictionary<string, DateTime> _cooldownTracker = new();
+    private static readonly ConcurrentDictionary<string, DateTime>
+        _cooldownTracker =
+            new(StringComparer.Ordinal);
 
     public AccessAuditService(
         IServiceProvider serviceProvider,
@@ -22,78 +31,335 @@ public class AccessAuditService : IAccessAuditService
     {
         _serviceProvider = serviceProvider;
         _logger = logger;
-        _cooldownWindow = TimeSpan.FromSeconds(
-            config.GetValue<int>("Biometric:EventCooldownSeconds", 5));
+
+        var cooldownSeconds =
+            config.GetValue<int>(
+                "Biometric:EventCooldownSeconds",
+                5);
+
+        cooldownSeconds =
+            Math.Clamp(
+                cooldownSeconds,
+                1,
+                300);
+
+        _cooldownWindow =
+            TimeSpan.FromSeconds(
+                cooldownSeconds);
     }
 
-    public async Task<bool> ProcessEventAsync(BiometricEventDto eventDto, CancellationToken ct = default)
+    /*
+     * Método conservado para mantener compatibilidad con
+     * IAccessAuditService y consumidores existentes.
+     */
+    public async Task<bool> ProcessEventAsync(
+        BiometricEventDto eventDto,
+        CancellationToken ct = default)
     {
-        var cooldownKey = (eventDto.Identity ?? "unknown").Trim().ToLowerInvariant();
+        var result =
+            await ProcessEventWithResultAsync(
+                eventDto,
+                ct);
 
-        // ─── Anti-duplicación / Cooldown ───
-        if (_cooldownTracker.TryGetValue(cooldownKey.ToString(), out var lastTime))
+        return result.Persisted;
+    }
+
+    /*
+     * Versión enriquecida utilizada por CameraHostedService.
+     *
+     * Entrega:
+     *
+     * - si el evento fue persistido;
+     * - RegistrosAcceso.Id;
+     * - UsuariosModeloIA.Id;
+     * - si la identidad quedó realmente vinculada.
+     */
+    public async Task<AccessAuditResult>
+        ProcessEventWithResultAsync(
+            BiometricEventDto eventDto,
+            CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(
+            eventDto);
+
+        var eventType =
+            NormalizeEventType(
+                eventDto.EventType);
+
+        var identity =
+            NormalizeIdentity(
+                eventDto.Identity);
+
+        var cooldownKey =
+            BuildCooldownKey(
+                eventType,
+                identity);
+
+        var now =
+            DateTime.UtcNow;
+
+        // ====================================================
+        // COOLDOWN
+        // ====================================================
+
+        if (_cooldownTracker.TryGetValue(
+                cooldownKey,
+                out var lastPersistedAt))
         {
-            if (DateTime.UtcNow - lastTime < _cooldownWindow)
+            var elapsed =
+                now - lastPersistedAt;
+
+            if (elapsed < _cooldownWindow)
             {
                 _logger.LogDebug(
-                    "[Audit] Cooldown activo para '{Key}' ({Elapsed:F1}s < {Window}s). Ignorado.",
-                    cooldownKey, (DateTime.UtcNow - lastTime).TotalSeconds, _cooldownWindow.TotalSeconds);
-                return false;
+                    "[Audit] Cooldown activo para '{Key}' " +
+                    "({Elapsed:F1}s < {Window:F1}s). Ignorado.",
+                    cooldownKey,
+                    elapsed.TotalSeconds,
+                    _cooldownWindow.TotalSeconds);
+
+                return new AccessAuditResult(
+                    Persisted: false,
+                    RegistroAccesoId: null,
+                    UsuarioModeloIAId: null,
+                    IdentityResolved: false);
             }
         }
 
-        // ─── Scope para DbContext (HostedService = singleton, DbContext = scoped) ───
-        await using var scope = _serviceProvider.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        // ====================================================
+        // DB CONTEXT
+        // ====================================================
 
-        var idUsuario = await ResolveUserIdAsync(eventDto.Identity, ct);
+        await using var scope =
+            _serviceProvider
+                .CreateAsyncScope();
 
-        var registro = new RegistrosAcceso
-        {
-            FechaHora = DateTime.UtcNow,
-            ResultadoDecision = eventDto.EventType,
-            NivelConfianza = eventDto.Confidence,
-            CapturaPath = "/dev/shm/teleaccess_frame.jpg",
-            DuracionMs = 0,
-            FechaCreacion = DateTime.UtcNow,
-            FechaModificacion = DateTime.UtcNow,
-            IdUsuario = idUsuario
-        };
+        var db =
+            scope.ServiceProvider
+                .GetRequiredService<AppDbContext>();
 
-        db.RegistrosAcceso.Add(registro);
-        await db.SaveChangesAsync(ct);
+        // ====================================================
+        // RESOLUCIÓN DE IDENTIDAD
+        // ====================================================
 
-        _cooldownTracker[cooldownKey.ToString()] = DateTime.UtcNow;
+        var idUsuarioModeloIA =
+            await ResolveUserIdAsync(
+                db,
+                identity,
+                ct);
+
+        var identityResolved =
+            !string.IsNullOrWhiteSpace(
+                identity)
+            &&
+            idUsuarioModeloIA
+                != UnknownBiometricUserId;
+
+        // ====================================================
+        // PERSISTENCIA
+        // ====================================================
+
+        var registro =
+            new RegistrosAcceso
+            {
+                FechaHora =
+                    now,
+
+                ResultadoDecision =
+                    eventType,
+
+                NivelConfianza =
+                    SanitizeConfidence(
+                        eventDto.Confidence),
+
+                /*
+                 * Compatibilidad temporal con Dashboard/Reports.
+                 */
+                IdUsuario =
+                    idUsuarioModeloIA,
+
+                /*
+                 * FK biométrica explícita.
+                 */
+                IdUsuarioModeloIA =
+                    idUsuarioModeloIA,
+
+                CapturaPath =
+                    "/dev/shm/teleaccess_frame.jpg",
+
+                DuracionMs =
+                    0,
+
+                FechaCreacion =
+                    now,
+
+                FechaModificacion =
+                    now
+            };
+
+        db.RegistrosAcceso.Add(
+            registro);
+
+        await db.SaveChangesAsync(
+            ct);
+
+        /*
+         * SQLite/EF ya asignó registro.Id.
+         *
+         * RegistrosAcceso.Id es long, por eso se mantiene
+         * long en todo el flujo hasta el ESP32.
+         */
+        _cooldownTracker[
+            cooldownKey] = now;
 
         _logger.LogInformation(
-            "[Audit] {EventType} | Identity={Identity} | UserId={UserId} | Confianza={Confidence:F2} | Reason={Reason}",
-            eventDto.EventType, eventDto.Identity ?? "N/A", idUsuario, eventDto.Confidence, eventDto.Reason);
+            "[Audit] RegistroId={RegistroId} | " +
+            "{EventType} | Identity={Identity} | " +
+            "UsuarioModeloIAId={UsuarioModeloIAId} | " +
+            "IdentityResolved={IdentityResolved} | " +
+            "Confianza={Confidence:F2} | Reason={Reason}",
+            registro.Id,
+            eventType,
+            identity ?? "N/A",
+            idUsuarioModeloIA,
+            identityResolved,
+            registro.NivelConfianza,
+            eventDto.Reason);
 
-        return true;
+        return new AccessAuditResult(
+            Persisted:
+                true,
+
+            RegistroAccesoId:
+                registro.Id,
+
+            UsuarioModeloIAId:
+                idUsuarioModeloIA,
+
+            IdentityResolved:
+                identityResolved);
     }
 
-    public async Task<int> ResolveUserIdAsync(string? identityKey, CancellationToken ct = default)
+    public async Task<int> ResolveUserIdAsync(
+        string? identityKey,
+        CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(identityKey))
-            return 1; // Usuario Desconocido (seed)
+        await using var scope =
+            _serviceProvider
+                .CreateAsyncScope();
 
-        await using var scope = _serviceProvider.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var db =
+            scope.ServiceProvider
+                .GetRequiredService<AppDbContext>();
 
-        // Intentamos match por Observacion (nombre/key biométrico) o Cargo
-        var usuario = await db.UsuariosModeloIA
-            .AsNoTracking()
-            .FirstOrDefaultAsync(u =>
-                u.Observacion == identityKey ||
-                u.Cargo == identityKey, ct);
+        return await ResolveUserIdAsync(
+            db,
+            NormalizeIdentity(
+                identityKey),
+            ct);
+    }
 
-        if (usuario != null)
+    private async Task<int> ResolveUserIdAsync(
+        AppDbContext db,
+        string? identityKey,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(
+            identityKey))
+        {
+            return UnknownBiometricUserId;
+        }
+
+        /*
+         * Único match válido:
+         *
+         * FastAPI identity
+         *       ==
+         * UsuariosModeloIA.BiometricUserKey
+         */
+        var usuario =
+            await db.UsuariosModeloIA
+                .AsNoTracking()
+                .Where(
+                    u =>
+                        u.BiometricUserKey != null
+                        &&
+                        u.BiometricUserKey
+                            == identityKey)
+                .Select(
+                    u => new
+                    {
+                        u.Id,
+                        u.BiometricUserKey
+                    })
+                .SingleOrDefaultAsync(
+                    ct);
+
+        if (usuario is not null)
+        {
             return usuario.Id;
+        }
 
         _logger.LogWarning(
-            "[Audit] No se encontró mapeo para identity '{Identity}'. Usando desconocido (Id=1).",
-            identityKey);
+            "[Audit] Identity biométrica '{Identity}' no está " +
+            "vinculada en UsuariosModeloIA. " +
+            "Se registrará como desconocido (Id={UnknownId}).",
+            identityKey,
+            UnknownBiometricUserId);
 
-        return 1;
+        return UnknownBiometricUserId;
+    }
+
+    private static string? NormalizeIdentity(
+        string? identity)
+    {
+        if (string.IsNullOrWhiteSpace(
+            identity))
+        {
+            return null;
+        }
+
+        return identity.Trim();
+    }
+
+    private static string NormalizeEventType(
+        string? eventType)
+    {
+        if (string.IsNullOrWhiteSpace(
+            eventType))
+        {
+            return "unknown_event";
+        }
+
+        return eventType.Trim();
+    }
+
+    private static string BuildCooldownKey(
+        string eventType,
+        string? identity)
+    {
+        return string.Concat(
+            eventType.ToLowerInvariant(),
+            "|",
+            (identity ?? "unknown")
+                .ToLowerInvariant());
+    }
+
+    private static float SanitizeConfidence(
+        float confidence)
+    {
+        if (float.IsNaN(
+                confidence)
+            ||
+            float.IsInfinity(
+                confidence))
+        {
+            return 0f;
+        }
+
+        return Math.Clamp(
+            confidence,
+            0f,
+            1f);
     }
 }

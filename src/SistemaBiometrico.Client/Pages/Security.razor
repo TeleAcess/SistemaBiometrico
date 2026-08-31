@@ -1,126 +1,460 @@
-﻿@* @page "/security"
-@inject PageHeaderState Header
-@inject MockDataService Data
-@inject IJSRuntime JS
+@page "/security"
 
-<PageTitle>TeleAccess — Seguridad</PageTitle>
+@implements IDisposable
+
+@using Application.Models
+@using Application.Services
+
+@inject PageHeaderState Header
+@inject BiometricService Biometric
+
+<PageTitle>TeleAccess — Security</PageTitle>
 
 <div class="panel">
     <div class="panel-header">
-        <div class="panel-title">Personas registradas</div>
-        <button class="btn btn-primary btn-sm" id="openAddPerson" @onclick="AbrirAgregarPersona"><i class="fa-solid fa-user-plus"></i> Añadir persona</button>
+        <div>
+            <div class="panel-title">Estado del sistema biométrico</div>
+            <div style="color:var(--color-text-muted); margin-top:4px;">
+                Supervisión del motor de reconocimiento facial y control de acceso
+            </div>
+        </div>
+
+        <button class="btn btn-outline btn-sm"
+                disabled="@_loading"
+                @onclick="RefreshAsync">
+            <i class="fa-solid fa-rotate"></i>
+            Actualizar
+        </button>
     </div>
 
-    <div class="table-toolbar">
-        <input type="text" class="search-input" id="searchInput" placeholder="Buscar por nombre o documento…" @bind="busqueda" @bind:event="oninput">
-        <select class="select-input" id="statusFilter" @bind="filtroEstado">
-            <option value="">Todos los estados</option>
-            <option value="Activo">Activo</option>
-            <option value="Inactivo">Inactivo</option>
-        </select>
-        <button class="btn btn-outline btn-sm" id="exportBtn" @onclick="ExportarCsv"><i class="fa-solid fa-download"></i> Exportar</button>
+    @if (!string.IsNullOrWhiteSpace(_error))
+    {
+        <div style="
+            margin:16px 0;
+            padding:12px 14px;
+            border:1px solid var(--color-danger, #dc3545);
+            border-radius:8px;">
+            <strong>No fue posible consultar el sistema biométrico.</strong>
+            <div>@_error</div>
+        </div>
+    }
+
+    @if (_loading && _health is null)
+    {
+        <div style="padding:28px; text-align:center;">
+            <i class="fa-solid fa-spinner fa-spin"></i>
+            Consultando motor biométrico...
+        </div>
+    }
+    else
+    {
+        <div style="
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(190px,1fr));
+            gap:12px;
+            margin-top:18px;">
+
+            <StatusCard Title="Motor biométrico"
+                        Value="@(_health?.Operational == true ? "Operativo" : "No disponible")"
+                        Icon="fa-solid fa-microchip"
+                        Good="@(_health?.Operational == true)" />
+
+            <StatusCard Title="Cámara"
+                        Value="@(_health?.Camera == true ? "Conectada" : "Sin conexión")"
+                        Icon="fa-solid fa-camera"
+                        Good="@(_health?.Camera == true)" />
+
+            <StatusCard Title="Reconocimiento"
+                        Value="@(_health?.RecognitionActive == true ? "Activo" : "Inactivo")"
+                        Icon="fa-solid fa-face-viewfinder"
+                        Good="@(_health?.RecognitionActive == true)" />
+
+            <StatusCard Title="Anti-spoof"
+                        Value="@(_health?.Antispoof == true ? "Activo" : "Inactivo")"
+                        Icon="fa-solid fa-shield-halved"
+                        Good="@(_health?.Antispoof == true)" />
+
+            <StatusCard Title="Usuarios cargados"
+                        Value="@((_health?.UsersLoaded ?? 0).ToString())"
+                        Icon="fa-solid fa-users"
+                        Good="@((_health?.UsersLoaded ?? 0) > 0)" />
+
+            <StatusCard Title="Frames"
+                        Value="@(_health?.FramesOperational == true ? "Operativos" : "Sin actividad")"
+                        Icon="fa-solid fa-film"
+                        Good="@(_health?.FramesOperational == true)" />
+        </div>
+    }
+</div>
+
+<div style="
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(320px,1fr));
+    gap:16px;
+    margin-top:16px;">
+
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Reconocimiento actual</div>
+        </div>
+
+        @if (_recognition?.Available == true &&
+             _recognition.Recognition is not null)
+        {
+            var recognition = _recognition.Recognition;
+
+            <table class="data-table">
+                <tbody>
+                    <tr>
+                        <td>Track</td>
+                        <td class="mono">@recognition.TrackId</td>
+                    </tr>
+                    <tr>
+                        <td>Identidad</td>
+                        <td>
+                            @(string.IsNullOrWhiteSpace(recognition.Identity)
+                                ? "No identificada"
+                                : recognition.Identity)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Candidato</td>
+                        <td>
+                            @(string.IsNullOrWhiteSpace(recognition.CandidateIdentity)
+                                ? "—"
+                                : recognition.CandidateIdentity)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Estado</td>
+                        <td class="mono">
+                            @(recognition.IdentityState ?? "—")
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Confianza</td>
+                        <td class="mono">
+                            @FormatPercent(recognition.Confidence)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Identity score</td>
+                        <td class="mono">
+                            @FormatPercent(recognition.IdentityScore)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Liveness</td>
+                        <td>
+                            @if (recognition.IsLive)
+                            {
+                                <span class="badge badge-success">Live</span>
+                            }
+                            else
+                            {
+                                <span class="badge badge-gray">No live</span>
+                            }
+
+                            <span class="mono">
+                                @FormatPercent(recognition.LivenessScore)
+                            </span>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Calidad</td>
+                        <td class="mono">
+                            @(recognition.QualityReason ?? "—")
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Pose</td>
+                        <td class="mono">
+                            @(recognition.PoseReason ?? "—")
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div style="padding:20px; color:var(--color-text-muted);">
+                No hay reconocimiento disponible.
+            </div>
+        }
     </div>
 
-    <div style="overflow-x:auto;">
-        <table class="data-table" id="peopleTable">
-            <thead>
-                <tr>
-                    <th>ID</th>
-                    <th>Nombre</th>
-                    <th>Fecha de registro</th>
-                    <th>Último acceso</th>
-                    <th>Cantidad de accesos</th>
-                    <th>Estado</th>
-                    <th>Observación</th>
-                </tr>
-            </thead>
-            <tbody>
-                @if (Data.GetPersonas().Count > 0)
+    <div class="panel">
+        <div class="panel-header">
+            <div class="panel-title">Decisión de acceso actual</div>
+        </div>
+
+        @if (_access?.Available == true &&
+             _access.Access is not null)
+        {
+            var access = _access.Access;
+
+            <div style="
+                padding:18px;
+                margin-bottom:12px;
+                border-radius:10px;
+                text-align:center;
+                border:1px solid var(--color-border);">
+
+                @if (access.Granted)
                 {
-                    @foreach (var p in PersonasFiltradas())
-                    {
-                        <tr>
-                            <td class="mono">@p.Id.ToString("000")</td>
-                            <td>@p.Nombre</td>
-                            <td class="mono">@(p.FechaRegistro?.Length >= 10 ? p.FechaRegistro[..10] : "—")</td>
-                            <td class="mono">@(p.UltimoAcceso ?? "Sin registro")</td>
-                            <td class="mono">@p.CantidadAccesos</td>
-                            <td>
-                                @if (p.Estado == "Activo")
-                                {
-                                    <span class="badge badge-success">Activo</span>
-                                }
-                                else
-                                {
-                                    <span class="badge badge-gray">Inactivo</span>
-                                }
-                            </td>
-                            <td>@(p.Observacion ?? "—")</td>
-                        </tr>
-                    }
+                    <div style="font-size:2rem;">
+                        <i class="fa-solid fa-circle-check"></i>
+                    </div>
+                    <strong>Acceso concedido</strong>
                 }
                 else
                 {
-                    <tr><td colspan="7" style="text-align:center; color:var(--color-text-muted);">No hay personas registradas todavía.</td></tr>
+                    <div style="font-size:2rem;">
+                        <i class="fa-solid fa-circle-xmark"></i>
+                    </div>
+                    <strong>Acceso no concedido</strong>
                 }
-            </tbody>
-        </table>
+            </div>
+
+            <table class="data-table">
+                <tbody>
+                    <tr>
+                        <td>Track</td>
+                        <td class="mono">@access.TrackId</td>
+                    </tr>
+                    <tr>
+                        <td>Identidad</td>
+                        <td>
+                            @(string.IsNullOrWhiteSpace(access.Identity)
+                                ? "No identificada"
+                                : access.Identity)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Motivo</td>
+                        <td class="mono">
+                            @(access.Reason ?? "—")
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Confianza</td>
+                        <td class="mono">
+                            @FormatPercent(access.Confidence)
+                        </td>
+                    </tr>
+                    <tr>
+                        <td>Liveness</td>
+                        <td class="mono">
+                            @FormatPercent(access.LivenessScore)
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        }
+        else
+        {
+            <div style="padding:20px; color:var(--color-text-muted);">
+                No hay decisión de acceso disponible.
+            </div>
+        }
     </div>
 </div>
 
+<div class="panel" style="margin-top:16px;">
+    <div class="panel-header">
+        <div class="panel-title">Diagnóstico</div>
+    </div>
+
+    <table class="data-table">
+        <tbody>
+            <tr>
+                <td>Estado del servicio</td>
+                <td class="mono">@(_health?.ServiceState ?? "—")</td>
+            </tr>
+            <tr>
+                <td>Vision Engine</td>
+                <td>@BooleanText(_health?.VisionEngine)</td>
+            </tr>
+            <tr>
+                <td>Recognition Engine</td>
+                <td>@BooleanText(_health?.RecognitionEngine)</td>
+            </tr>
+            <tr>
+                <td>Detector</td>
+                <td>@BooleanText(_health?.Detector)</td>
+            </tr>
+            <tr>
+                <td>Vision thread</td>
+                <td>@BooleanText(_health?.VisionThreadAlive)</td>
+            </tr>
+            <tr>
+                <td>Enrollment</td>
+                <td>
+                    @(_health?.EnrollmentActive == true
+                        ? "Activo"
+                        : "Inactivo")
+                </td>
+            </tr>
+            <tr>
+                <td>Frame counter</td>
+                <td class="mono">@(_health?.FrameCounter ?? 0)</td>
+            </tr>
+            <tr>
+                <td>Edad del último frame</td>
+                <td class="mono">
+                    @FormatSeconds(_health?.FrameAgeSeconds)
+                </td>
+            </tr>
+            <tr>
+                <td>Último error</td>
+                <td>@(_health?.LastError ?? "Ninguno")</td>
+            </tr>
+        </tbody>
+    </table>
+</div>
+
 @code {
-    private string busqueda = "";
-    private string filtroEstado = "";
+    private BiometricHealthDto? _health;
+    private RecognitionApiResponseDto? _recognition;
+    private AccessApiResponseDto? _access;
+
+    private CancellationTokenSource? _cts;
+    private PeriodicTimer? _timer;
+
+    private bool _loading;
+    private string? _error;
+    private bool _disposed;
 
     protected override void OnInitialized()
     {
-        Header.Set("Seguridad", "Personas registradas para reconocimiento facial", "security");
+        Header.Set(
+            "Seguridad",
+            "Estado operativo del sistema biométrico",
+            "security");
+
+        _cts = new CancellationTokenSource();
     }
 
-    private IEnumerable<Models.PersonaDto> PersonasFiltradas()
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var query = busqueda.Trim().ToLowerInvariant();
-        return Data.GetPersonas().Where(p =>
-            (string.IsNullOrEmpty(query) ||
-                p.Nombre.ToLowerInvariant().Contains(query) ||
-                (p.Documento ?? "").ToLowerInvariant().Contains(query)) &&
-            (string.IsNullOrEmpty(filtroEstado) || p.Estado == filtroEstado));
+        if (!firstRender)
+            return;
+
+        await RefreshAsync();
+
+        _timer = new PeriodicTimer(
+            TimeSpan.FromSeconds(2));
+
+        _ = PollAsync(_cts!.Token);
     }
 
-    private async Task ExportarCsv()
+    private async Task PollAsync(CancellationToken ct)
     {
-        var headers = new[] { "ID", "Nombsre", "Fecha de registro", "Último acceso", "Cantidad de accesos", "Estado", "Observación" };
-        var lines = new List<string> { string.Join(",", headers) };
-
-        foreach (var p in PersonasFiltradas())
+        try
         {
-            var cells = new[]
+            while (_timer is not null &&
+                   await _timer.WaitForNextTickAsync(ct))
             {
-                p.Id.ToString("000"),
-                p.Nombre,
-                p.FechaRegistro?.Length >= 10 ? p.FechaRegistro[..10] : "—",
-                p.UltimoAcceso ?? "Sin registro",
-                p.CantidadAccesos.ToString(),
-                p.Estado,
-                p.Observacion ?? "—"
-            }.Select(v => $"\"{v.Replace("\"", "\"\"")}\"");
-            lines.Add(string.Join(",", cells));
+                await RefreshAsync(showLoading: false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        await RefreshAsync(showLoading: true);
+    }
+
+    private async Task RefreshAsync(bool showLoading)
+    {
+        if (_disposed)
+            return;
+
+        if (showLoading)
+        {
+            _loading = true;
+            await InvokeAsync(StateHasChanged);
         }
 
-        var csv = string.Join("\n", lines);
-        var filename = $"seguridad_teleaccess_{DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}.csv";
-        await JS.InvokeVoidAsync("teleAccessInterop.downloadFile", filename, csv, "text/csv");
+        try
+        {
+            _error = null;
+
+            var ct = _cts?.Token ?? CancellationToken.None;
+
+            var healthTask = Biometric.GetHealthAsync(ct);
+            var recognitionTask = Biometric.GetRecognitionAsync(ct);
+            var accessTask = Biometric.GetAccessAsync(ct);
+
+            await Task.WhenAll(
+                healthTask,
+                recognitionTask,
+                accessTask);
+
+            _health = await healthTask;
+            _recognition = await recognitionTask;
+            _access = await accessTask;
+
+            if (_health is null)
+            {
+                _error = "El backend no respondió con el estado del motor biométrico.";
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
+        {
+            _error = ex.Message;
+        }
+        finally
+        {
+            _loading = false;
+
+            if (!_disposed)
+            {
+                await InvokeAsync(StateHasChanged);
+            }
+        }
     }
 
-    private async Task AbrirAgregarPersona()
+    private static string FormatPercent(double value)
     {
-        var nombre = await JS.InvokeAsync<string?>("teleAccessInterop.prompt", "Nombre completo de la persona:");
-        if (string.IsNullOrEmpty(nombre)) return;
+        var normalized = value;
 
-        var documento = await JS.InvokeAsync<string?>("teleAccessInterop.prompt", "Número de documento (opcional):") ?? "";
+        if (normalized < 0)
+            normalized = 0;
 
-        Data.AgregarPersona(nombre, documento);
-        StateHasChanged();
+        if (normalized <= 1)
+            normalized *= 100;
+
+        return $"{normalized:F1}%";
+    }
+
+    private static string FormatSeconds(double? seconds)
+    {
+        return seconds.HasValue
+            ? $"{seconds.Value:F2} s"
+            : "—";
+    }
+
+    private static string BooleanText(bool? value)
+    {
+        return value == true
+            ? "Activo"
+            : "Inactivo";
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+
+        _cts?.Cancel();
+        _cts?.Dispose();
+
+        _timer?.Dispose();
     }
 }
- *@

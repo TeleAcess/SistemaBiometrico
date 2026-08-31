@@ -1,0 +1,48 @@
+<div style="
+    border:1px solid var(--color-border);
+    border-radius:10px;
+    padding:16px;
+    min-height:105px;">
+
+    <div style="
+        display:flex;
+        justify-content:space-between;
+        align-items:center;
+        margin-bottom:12px;">
+
+        <span style="color:var(--color-text-muted);">
+            @Title
+        </span>
+
+        <i class="@Icon"></i>
+    </div>
+
+    <div style="font-size:1.15rem; font-weight:600;">
+        @Value
+    </div>
+
+    <div style="margin-top:8px;">
+        @if (Good)
+        {
+            <span class="badge badge-success">OK</span>
+        }
+        else
+        {
+            <span class="badge badge-gray">Revisar</span>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public string Title { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public string Icon { get; set; } = "fa-solid fa-circle-info";
+
+    [Parameter]
+    public bool Good { get; set; }
+}
