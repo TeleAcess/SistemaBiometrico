@@ -12,8 +12,12 @@ public sealed record AdoptBiometricUserRequest(
     [Required, MinLength(2), MaxLength(100)]
     string Apellido,
 
-    [Range(1, int.MaxValue)]
-    int Cedula,
+    [Required]
+    [RegularExpression(
+        @"^\d{6,20}$",
+        ErrorMessage =
+            "La cédula debe contener únicamente números.")]
+    string Cedula,
 
     [MaxLength(150)]
     string? Cargo,
@@ -29,5 +33,5 @@ public sealed record AdoptBiometricUserResponse(
     string? ExternalId,
     string Nombre,
     string Apellido,
-    int Cedula
+    string Cedula
 );

@@ -1,222 +1,1169 @@
-﻿@page "/camera"
-@inject PageHeaderState Header
+@page "/camera"
+@implements IAsyncDisposable
 
-@implements IDisposable
+@inject PageHeaderState Header
+@inject HttpClient Http
+@inject BiometricService Biometrics
 
 <PageTitle>TeleAccess — Cámara</PageTitle>
 
 <div class="camera-layout">
 
     <div>
-        <div class="camera-view">
-            <div class="rec-dot"><span class="dot"></span> EN VIVO</div>
-    
-    @if (camaraConectada && !string.IsNullOrEmpty(frameDataUrl))
-    {
-        <img src="@frameDataUrl" 
-             style="position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover;" 
-             alt="Cámara en vivo" />
-    }
-    else
-    {
-        <div style="position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:#fff; background:#1a1a2e; flex-direction:column; gap:8px;">
-            <i class="fa-solid fa-video-slash" style="font-size:32px; opacity:0.5;"></i>
-            <span style="font-size:14px; opacity:0.7;">Cámara no disponible</span>
-        </div>
-    }
-        </div>
 
-        <div class="result-banner @bannerClase" id="resultBanner">
-            @if (bannerClase == "pending")
+        <div class="camera-view">
+
+            @if (
+                camaraConectada
+                &&
+                !string.IsNullOrWhiteSpace(frameDataUrl))
             {
-                <text><i class="fa-solid fa-hourglass-half"></i> Esperando reconocimiento…</text>
-            }
-            else if (bannerClase == "allowed")
-            {
-                <text><i class="fa-solid fa-circle-check"></i> Acceso permitido</text>
+                <img
+                    src="@frameDataUrl"
+                    class="camera-live-frame"
+                    alt="Cámara en vivo" />
             }
             else
             {
-                <text><i class="fa-solid fa-circle-xmark"></i> Acceso denegado</text>
+                <div class="camera-unavailable">
+
+                    <i class="fa-solid fa-video-slash"></i>
+
+                    <span>
+                        Cámara no disponible
+                    </span>
+
+                </div>
             }
+
+
+            <div class="rec-dot">
+
+                <span class="dot"></span>
+
+                EN VIVO
+
+            </div>
+
+
+            @if (overlayVisible)
+            {
+                <div class="recognition-overlay @overlayClase">
+
+                    <div class="recognition-overlay-header">
+
+                        <div class="recognition-overlay-icon">
+                            <i class="@overlayIcono"></i>
+                        </div>
+
+                        <div>
+
+                            <div class="recognition-overlay-name">
+                                @overlayNombre
+                            </div>
+
+                            <div class="recognition-overlay-state">
+                                @overlayEstado
+                            </div>
+
+                        </div>
+
+                    </div>
+
+
+                    <div class="recognition-metrics">
+
+                        <div class="recognition-metric">
+
+                            <span>
+                                Confianza
+                            </span>
+
+                            <strong>
+                                @FormatPercentage(confianza)
+                            </strong>
+
+                        </div>
+
+
+                        <div class="recognition-metric">
+
+                            <span>
+                                Similitud biométrica
+                            </span>
+
+                            <strong>
+                                @FormatPercentage(identityScore)
+                            </strong>
+
+                        </div>
+
+
+                        <div class="recognition-metric">
+
+                            <span>
+                                Liveness
+                            </span>
+
+                            <strong>
+                                @FormatPercentage(livenessScore)
+                            </strong>
+
+                        </div>
+
+
+                        <div class="recognition-metric">
+
+                            <span>
+                                Distancia embedding
+                            </span>
+
+                            <strong>
+                                @FormatDistance(distance)
+                            </strong>
+
+                        </div>
+
+
+                        <div class="recognition-metric">
+
+                            <span>
+                                Track
+                            </span>
+
+                            <strong>
+                                #@trackId
+                            </strong>
+
+                        </div>
+
+                    </div>
+
+
+                    @if (
+                        !string.IsNullOrWhiteSpace(candidateIdentity)
+                        &&
+                        !string.Equals(
+                            candidateIdentity,
+                            overlayNombre,
+                            StringComparison.OrdinalIgnoreCase))
+                    {
+                        <div class="recognition-candidate">
+
+                            <div class="recognition-candidate-title">
+                                <i class="fa-solid fa-code-compare"></i>
+                                Mejor candidato alternativo
+                            </div>
+
+                            <div class="recognition-candidate-content">
+
+                                <span>
+                                    @candidateIdentity
+                                </span>
+
+                                <strong>
+                                    distancia @FormatDistance(candidateDistance)
+                                </strong>
+
+                            </div>
+
+                        </div>
+                    }
+
+                </div>
+            }
+
         </div>
+
+
+        <div
+            class="result-banner @bannerClase"
+            id="resultBanner">
+
+            <i class="@bannerIcono"></i>
+
+            @bannerTexto
+
+        </div>
+
     </div>
 
+
     <div>
+
         <div class="panel status-list">
-            <div class="panel-header"><div class="panel-title">Estado del sistema</div></div>
+
+            <div class="panel-header">
+
+                <div class="panel-title">
+                    Estado del sistema
+                </div>
+
+            </div>
+
 
             <div class="status-row">
-                <span class="label">Estado de la cámara</span>
-                <span class="badge badge-success"><i class="fa-solid fa-circle" style="font-size:6px;"></i> Activa</span>
+
+                <span class="label">
+                    Estado de la cámara
+                </span>
+
+                @if (camaraConectada)
+                {
+                    <span class="badge badge-success">
+
+                        <i
+                            class="fa-solid fa-circle"
+                            style="font-size:6px;">
+                        </i>
+
+                        Activa
+
+                    </span>
+                }
+                else
+                {
+                    <span class="badge badge-danger">
+                        No disponible
+                    </span>
+                }
+
             </div>
+
+
             <div class="status-row">
-                <span class="label">Estado del reconocimiento</span>
-                <span class="badge badge-gray" id="recogStatus">@recogStatus</span>
+
+                <span class="label">
+                    Estado del reconocimiento
+                </span>
+
+                <span class="badge badge-gray">
+                    @recogStatus
+                </span>
+
             </div>
+
+
             <div class="status-row">
-                <span class="label">Persona detectada</span>
-                <span class="v mono" id="personaDetectada">@personaDetectada</span>
+
+                <span class="label">
+                    Persona detectada
+                </span>
+
+                <span class="v mono">
+                    @personaDetectada
+                </span>
+
             </div>
+
+
             <div class="status-row">
-                <span class="label">Hora</span>
-                <span class="v mono" id="horaActual">@horaActual</span>
+
+                <span class="label">
+                    Confianza
+                </span>
+
+                <span class="v mono">
+                    @FormatPercentageOrDash(confianza)
+                </span>
+
             </div>
+
+
             <div class="status-row">
-                <span class="label">Fecha</span>
-                <span class="v mono" id="fechaActual">@fechaActual</span>
+
+                <span class="label">
+                    Similitud
+                </span>
+
+                <span class="v mono">
+                    @FormatPercentageOrDash(identityScore)
+                </span>
+
             </div>
+
+
+            <div class="status-row">
+
+                <span class="label">
+                    Liveness
+                </span>
+
+                <span class="v mono">
+                    @FormatPercentageOrDash(livenessScore)
+                </span>
+
+            </div>
+
+
+            <div class="status-row">
+
+                <span class="label">
+                    Hora
+                </span>
+
+                <span class="v mono">
+                    @horaActual
+                </span>
+
+            </div>
+
+
+            <div class="status-row">
+
+                <span class="label">
+                    Fecha
+                </span>
+
+                <span class="v mono">
+                    @fechaActual
+                </span>
+
+            </div>
+
         </div>
+
     </div>
 
 </div>
 
-@code {
-    // ---- Video anotado ----
-    private bool camaraConectada = false;
-    private string frameDataUrl = "";
 
-    // ---- Reloj ----
-    private string horaActual = "—";
-    private string fechaActual = "—";
+@code
+{
+    // ============================================================
+    // VIDEO
+    // ============================================================
 
-    // ---- Reconocimiento (banner) ----
-    private string recogStatus = "En espera";
-    private string personaDetectada = "—";
-    private string bannerClase = "pending";
+    private bool camaraConectada;
 
-    // ---- Timers ----
-    private Timer? relojTimer;
-    private Timer? frameTimer;
-    private Timer? accessTimer;
-    private Timer? resetTimer;
+    private string frameDataUrl =
+        string.Empty;
 
-    // ---- Anti-spam visual ----
-    private string? lastDetectedPerson;
-    private DateTime lastDetectionTime = DateTime.MinValue;
 
-    [Inject] private HttpClient Http { get; set; } = default!;
+    // ============================================================
+    // CLOCK
+    // ============================================================
 
-    // DTOs locales
-    private record AccessResponse(bool Available, AccessData? Access);
-    private record AccessData(string? Identity, bool Granted, string? Reason, bool IsLive);
+    private string horaActual =
+        "—";
+
+    private string fechaActual =
+        "—";
+
+
+    // ============================================================
+    // RECOGNITION
+    // ============================================================
+
+    private int trackId;
+
+    private string recogStatus =
+        "En espera";
+
+    private string personaDetectada =
+        "—";
+
+    private double confianza;
+
+    private double identityScore;
+
+    private double livenessScore;
+
+    private double? distance;
+
+    private string? candidateIdentity;
+
+    private double? candidateDistance;
+
+
+    // ============================================================
+    // OVERLAY
+    // ============================================================
+
+    private bool overlayVisible;
+
+    private string overlayClase =
+        "waiting";
+
+    private string overlayNombre =
+        "Rostro detectado";
+
+    private string overlayEstado =
+        "ANALIZANDO";
+
+    private string overlayIcono =
+        "fa-solid fa-face-viewfinder";
+
+
+    // ============================================================
+    // RESULT BANNER
+    // ============================================================
+
+    private string bannerClase =
+        "pending";
+
+    private string bannerTexto =
+        "Esperando reconocimiento…";
+
+    private string bannerIcono =
+        "fa-solid fa-hourglass-half";
+
+
+    // ============================================================
+    // UNKNOWN VISUAL STABILIZATION
+    // ============================================================
+
+    private int? unknownTrackId;
+
+    private DateTime? unknownSinceUtc;
+
+    private static readonly TimeSpan UnknownVisualDelay =
+        TimeSpan.FromSeconds(3);
+
+
+    // ============================================================
+    // LIFETIME
+    // ============================================================
+
+    private CancellationTokenSource? pageCts;
+
+    private Task? frameLoopTask;
+
+    private Task? biometricLoopTask;
+
+    private Task? clockLoopTask;
+
 
     protected override void OnInitialized()
     {
-        Header.Set("Cámara", "Reconocimiento facial en tiempo real", "camera");
+        Header.Set(
+            "Cámara",
+            "Reconocimiento facial en tiempo real",
+            "camera"
+        );
 
         ActualizarReloj();
-        relojTimer = new Timer(_ =>
-        {
-            ActualizarReloj();
-            InvokeAsync(StateHasChanged);
-        }, null, 0, 1000);
-
-        // Video anotado cada 300ms (~3 fps)
-        frameTimer = new Timer(async _ => await PollAnnotatedFrameAsync(), null, 0, 300);
-
-        // Decisión de acceso cada 1s (solo para el banner)
-        accessTimer = new Timer(async _ => await PollAccessAsync(), null, 0, 1000);
     }
+
+
+    protected override Task OnAfterRenderAsync(
+        bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return Task.CompletedTask;
+        }
+
+        pageCts =
+            new CancellationTokenSource();
+
+        frameLoopTask =
+            FrameLoopAsync(
+                pageCts.Token);
+
+        biometricLoopTask =
+            BiometricLoopAsync(
+                pageCts.Token);
+
+        clockLoopTask =
+            ClockLoopAsync(
+                pageCts.Token);
+
+        return Task.CompletedTask;
+    }
+
+
+    // ============================================================
+    // CLOCK LOOP
+    // ============================================================
+
+    private async Task ClockLoopAsync(
+        CancellationToken ct)
+    {
+        using var timer =
+            new PeriodicTimer(
+                TimeSpan.FromSeconds(1));
+
+        try
+        {
+            while (
+                await timer.WaitForNextTickAsync(ct))
+            {
+                await InvokeAsync(
+                    () =>
+                    {
+                        ActualizarReloj();
+
+                        StateHasChanged();
+                    });
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
 
     private void ActualizarReloj()
     {
-        var now = DateTime.Now;
-        horaActual = now.ToString("HH:mm:ss");
-        fechaActual = now.ToString("dd/MM/yyyy");
+        var now =
+            DateTime.Now;
+
+        horaActual =
+            now.ToString(
+                "HH:mm:ss");
+
+        fechaActual =
+            now.ToString(
+                "dd/MM/yyyy");
     }
 
-    private async Task PollAnnotatedFrameAsync()
+
+    // ============================================================
+    // FRAME LOOP
+    // ============================================================
+
+    private async Task FrameLoopAsync(
+        CancellationToken ct)
+    {
+        using var timer =
+            new PeriodicTimer(
+                TimeSpan.FromMilliseconds(300));
+
+        /*
+         * Primera lectura inmediata.
+         */
+        await PollAnnotatedFrameAsync(ct);
+
+        try
+        {
+            while (
+                await timer.WaitForNextTickAsync(ct))
+            {
+                await PollAnnotatedFrameAsync(ct);
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
+    }
+
+
+    private async Task PollAnnotatedFrameAsync(
+        CancellationToken ct)
     {
         try
         {
-            var bytes = await Http.GetByteArrayAsync($"camera/annotated?nocache={DateTime.UtcNow.Ticks}");
-            if (bytes.Length > 0)
-            {
-                var base64 = Convert.ToBase64String(bytes);
-                frameDataUrl = $"data:image/jpeg;base64,{base64}";
-                camaraConectada = true;
-            }
-            else
-            {
-                camaraConectada = false;
-                frameDataUrl = "";
-            }
-        }
-        catch
-        {
-            camaraConectada = false;
-            frameDataUrl = "";
-        }
-        await InvokeAsync(StateHasChanged);
-    }
+            var bytes =
+                await Http.GetByteArrayAsync(
+                    $"camera/annotated?nocache={DateTime.UtcNow.Ticks}",
+                    ct);
 
-    private async Task PollAccessAsync()
-    {
-        try
-        {
-            var access = await Http.GetFromJsonAsync<AccessResponse>("biometric/access");
-            if (access?.Available != true || access.Access == null) return;
-
-            var a = access.Access;
-
-            // Cooldown visual: misma persona < 4 segundos no spamea
-            if (a.Identity == lastDetectedPerson &&
-                (DateTime.Now - lastDetectionTime).TotalSeconds < 4)
-            {
-                return;
-            }
-
-            if (a.Granted && !string.IsNullOrEmpty(a.Identity))
-            {
-                lastDetectedPerson = a.Identity;
-                lastDetectionTime = DateTime.Now;
-
-                await InvokeAsync(() =>
+            await InvokeAsync(
+                () =>
                 {
-                    MostrarResultado(a.Identity!, "Permitido");
+                    if (bytes.Length > 0)
+                    {
+                        frameDataUrl =
+                            $"data:image/jpeg;base64,{Convert.ToBase64String(bytes)}";
+
+                        camaraConectada =
+                            true;
+                    }
+                    else
+                    {
+                        frameDataUrl =
+                            string.Empty;
+
+                        camaraConectada =
+                            false;
+                    }
+
                     StateHasChanged();
                 });
-            }
-            else if (!a.Granted && !string.IsNullOrEmpty(a.Identity) && !a.IsLive)
-            {
-                lastDetectedPerson = a.Identity;
-                lastDetectionTime = DateTime.Now;
-
-                await InvokeAsync(() =>
-                {
-                    MostrarResultado(a.Identity!, "Denegado");
-                    StateHasChanged();
-                });
-            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[Camera] Access error: {ex.Message}");
+            Console.WriteLine(
+                $"[Camera] Frame error: {ex.Message}");
+
+            await InvokeAsync(
+                () =>
+                {
+                    camaraConectada =
+                        false;
+
+                    frameDataUrl =
+                        string.Empty;
+
+                    StateHasChanged();
+                });
         }
     }
 
-    private void MostrarResultado(string nombre, string resultado)
-    {
-        personaDetectada = nombre;
-        recogStatus = "Procesado";
-        bannerClase = resultado == "Permitido" ? "allowed" : "denied";
 
-        resetTimer?.Dispose();
-        resetTimer = new Timer(_ =>
+    // ============================================================
+    // BIOMETRIC LOOP
+    // ============================================================
+
+    private async Task BiometricLoopAsync(
+        CancellationToken ct)
+    {
+        using var timer =
+            new PeriodicTimer(
+                TimeSpan.FromMilliseconds(500));
+
+        await PollBiometricAsync(ct);
+
+        try
         {
-            bannerClase = "pending";
-            recogStatus = "En espera";
-            personaDetectada = "—";
-            InvokeAsync(StateHasChanged);
-        }, null, 4000, Timeout.Infinite);
+            while (
+                await timer.WaitForNextTickAsync(ct))
+            {
+                await PollBiometricAsync(ct);
+            }
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
     }
 
-    public void Dispose()
+
+    private async Task PollBiometricAsync(
+        CancellationToken ct)
     {
-        relojTimer?.Dispose();
-        frameTimer?.Dispose();
-        accessTimer?.Dispose();
-        resetTimer?.Dispose();
+        try
+        {
+            var recognitionTask =
+                Biometrics.GetRecognitionAsync(ct);
+
+            var accessTask =
+                Biometrics.GetAccessAsync(ct);
+
+            await Task.WhenAll(
+                recognitionTask,
+                accessTask);
+
+            var recognitionResponse =
+                await recognitionTask;
+
+            var accessResponse =
+                await accessTask;
+
+            var recognition =
+                recognitionResponse?.Available == true
+                    ? recognitionResponse.Recognition
+                    : null;
+
+            var access =
+                accessResponse?.Available == true
+                    ? accessResponse.Access
+                    : null;
+
+            await InvokeAsync(
+                () =>
+                {
+                    ApplyBiometricState(
+                        recognition,
+                        access);
+
+                    StateHasChanged();
+                });
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                $"[Camera] Biometric error: {ex.Message}");
+        }
+    }
+
+
+    // ============================================================
+    // STATE
+    // ============================================================
+
+    private void ApplyBiometricState(
+        Application.Models.RecognitionResultDto? recognition,
+        Application.Models.AccessDecisionDto? access)
+    {
+        if (
+            recognition is null
+            ||
+            recognition.TrackId <= 0)
+        {
+            ResetRecognitionUi();
+
+            return;
+        }
+
+
+        trackId =
+            recognition.TrackId;
+
+        confianza =
+            Normalize01(
+                recognition.Confidence);
+
+        identityScore =
+            Normalize01(
+                recognition.IdentityScore);
+
+        livenessScore =
+            Normalize01(
+                recognition.LivenessScore);
+
+        distance =
+            recognition.Distance;
+
+        candidateIdentity =
+            recognition.CandidateIdentity;
+
+        candidateDistance =
+            recognition.CandidateDistance;
+
+        overlayVisible =
+            true;
+
+
+        var state =
+            recognition.IdentityState?
+                .Trim()
+                .ToLowerInvariant()
+            ?? string.Empty;
+
+
+        /*
+         * Solo usamos la decisión de acceso si corresponde
+         * exactamente al mismo TrackId.
+         */
+        var currentAccess =
+            access is not null
+            &&
+            access.TrackId == recognition.TrackId
+                ? access
+                : null;
+
+
+        // ========================================================
+        // ACCESS GRANTED
+        // ========================================================
+
+        if (
+            currentAccess?.Granted == true
+            &&
+            recognition.IsLive
+            &&
+            state == "locked"
+            &&
+            !string.IsNullOrWhiteSpace(
+                recognition.Identity))
+        {
+            ResetUnknownVisualCandidate();
+
+            personaDetectada =
+                recognition.Identity;
+
+            recogStatus =
+                "Identificado";
+
+            overlayClase =
+                "identified";
+
+            overlayNombre =
+                recognition.Identity;
+
+            overlayEstado =
+                "IDENTIFICADO";
+
+            overlayIcono =
+                "fa-solid fa-circle-check";
+
+            bannerClase =
+                "allowed";
+
+            bannerTexto =
+                $"Acceso autorizado — {recognition.Identity}";
+
+            bannerIcono =
+                "fa-solid fa-circle-check";
+
+            return;
+        }
+
+
+        // ========================================================
+        // SPOOF / LIVENESS FAILURE
+        // ========================================================
+
+        if (
+            !recognition.IsLive
+            &&
+            !string.IsNullOrWhiteSpace(
+                recognition.Identity))
+        {
+            ResetUnknownVisualCandidate();
+
+            personaDetectada =
+                recognition.Identity;
+
+            recogStatus =
+                "Liveness rechazado";
+
+            overlayClase =
+                "spoof";
+
+            overlayNombre =
+                recognition.Identity;
+
+            overlayEstado =
+                "LIVENESS RECHAZADO";
+
+            overlayIcono =
+                "fa-solid fa-triangle-exclamation";
+
+            bannerClase =
+                "denied";
+
+            bannerTexto =
+                "Acceso denegado — prueba de vida no válida";
+
+            bannerIcono =
+                "fa-solid fa-circle-xmark";
+
+            return;
+        }
+
+
+        // ========================================================
+        // CANDIDATE
+        // ========================================================
+
+        if (
+            state == "candidate"
+            ||
+            !string.IsNullOrWhiteSpace(
+                recognition.CandidateIdentity))
+        {
+            ResetUnknownVisualCandidate();
+
+            personaDetectada =
+                recognition.CandidateIdentity
+                ?? "Analizando";
+
+            recogStatus =
+                "Comparando";
+
+            overlayClase =
+                "candidate";
+
+            overlayNombre =
+                recognition.CandidateIdentity
+                ?? "Rostro detectado";
+
+            overlayEstado =
+                "COMPARANDO";
+
+            overlayIcono =
+                "fa-solid fa-magnifying-glass";
+
+            bannerClase =
+                "pending";
+
+            bannerTexto =
+                "Comparando identidad…";
+
+            bannerIcono =
+                "fa-solid fa-spinner";
+
+            return;
+        }
+
+
+        // ========================================================
+        // UNKNOWN / LOST
+        // ========================================================
+
+        if (
+            state == "unknown"
+            ||
+            state == "lost")
+        {
+            if (unknownTrackId != recognition.TrackId)
+            {
+                unknownTrackId =
+                    recognition.TrackId;
+
+                unknownSinceUtc =
+                    DateTime.UtcNow;
+            }
+
+
+            var stableUnknown =
+                unknownSinceUtc.HasValue
+                &&
+                DateTime.UtcNow -
+                    unknownSinceUtc.Value
+                    >= UnknownVisualDelay;
+
+
+            personaDetectada =
+                stableUnknown
+                    ? "Desconocido"
+                    : "Analizando…";
+
+            recogStatus =
+                stableUnknown
+                    ? "No identificado"
+                    : "Analizando";
+
+            overlayClase =
+                stableUnknown
+                    ? "unknown"
+                    : "candidate";
+
+            overlayNombre =
+                stableUnknown
+                    ? "Usuario desconocido"
+                    : "Rostro detectado";
+
+            overlayEstado =
+                stableUnknown
+                    ? "NO IDENTIFICADO"
+                    : "ANALIZANDO";
+
+            overlayIcono =
+                stableUnknown
+                    ? "fa-solid fa-user-slash"
+                    : "fa-solid fa-magnifying-glass";
+
+            bannerClase =
+                stableUnknown
+                    ? "denied"
+                    : "pending";
+
+            bannerTexto =
+                stableUnknown
+                    ? "Acceso denegado — usuario no reconocido"
+                    : "Analizando identidad…";
+
+            bannerIcono =
+                stableUnknown
+                    ? "fa-solid fa-circle-xmark"
+                    : "fa-solid fa-spinner";
+
+            return;
+        }
+
+
+        // ========================================================
+        // GENERIC TRACK
+        // ========================================================
+
+        ResetUnknownVisualCandidate();
+
+        personaDetectada =
+            recognition.Identity
+            ?? recognition.CandidateIdentity
+            ?? "Rostro detectado";
+
+        recogStatus =
+            "Analizando";
+
+        overlayClase =
+            "candidate";
+
+        overlayNombre =
+            personaDetectada;
+
+        overlayEstado =
+            state.Length > 0
+                ? state.ToUpperInvariant()
+                : "ANALIZANDO";
+
+        overlayIcono =
+            "fa-solid fa-face-viewfinder";
+
+        bannerClase =
+            "pending";
+
+        bannerTexto =
+            "Procesando reconocimiento…";
+
+        bannerIcono =
+            "fa-solid fa-spinner";
+    }
+
+
+    private void ResetRecognitionUi()
+    {
+        trackId =
+            0;
+
+        recogStatus =
+            "En espera";
+
+        personaDetectada =
+            "—";
+
+        confianza =
+            0;
+
+        identityScore =
+            0;
+
+        livenessScore =
+            0;
+
+        distance =
+            null;
+
+        candidateIdentity =
+            null;
+
+        candidateDistance =
+            null;
+
+        overlayVisible =
+            false;
+
+        overlayClase =
+            "waiting";
+
+        overlayNombre =
+            "Rostro detectado";
+
+        overlayEstado =
+            "ANALIZANDO";
+
+        overlayIcono =
+            "fa-solid fa-face-viewfinder";
+
+        bannerClase =
+            "pending";
+
+        bannerTexto =
+            "Esperando reconocimiento…";
+
+        bannerIcono =
+            "fa-solid fa-hourglass-half";
+
+        ResetUnknownVisualCandidate();
+    }
+
+
+    private void ResetUnknownVisualCandidate()
+    {
+        unknownTrackId =
+            null;
+
+        unknownSinceUtc =
+            null;
+    }
+
+
+    // ============================================================
+    // FORMAT
+    // ============================================================
+
+    private static double Normalize01(
+        double value)
+    {
+        if (
+            double.IsNaN(value)
+            ||
+            double.IsInfinity(value))
+        {
+            return 0;
+        }
+
+        return Math.Clamp(
+            value,
+            0.0,
+            1.0);
+    }
+
+
+    private static string FormatPercentage(
+        double value)
+    {
+        return $"{Normalize01(value) * 100.0:0.0} %";
+    }
+
+
+    private static string FormatPercentageOrDash(
+        double value)
+    {
+        return value > 0
+            ? FormatPercentage(value)
+            : "—";
+    }
+
+
+    private static string FormatDistance(
+        double? value)
+    {
+        if (
+            !value.HasValue
+            ||
+            double.IsNaN(value.Value)
+            ||
+            double.IsInfinity(value.Value))
+        {
+            return "—";
+        }
+
+        return value.Value.ToString(
+            "0.000");
+    }
+
+
+    // ============================================================
+    // DISPOSE
+    // ============================================================
+
+    public async ValueTask DisposeAsync()
+    {
+        if (pageCts is null)
+        {
+            return;
+        }
+
+        pageCts.Cancel();
+
+
+        var tasks =
+            new[]
+            {
+                frameLoopTask,
+                biometricLoopTask,
+                clockLoopTask
+            }
+            .Where(
+                x => x is not null)
+            .Cast<Task>()
+            .ToArray();
+
+
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+
+
+        pageCts.Dispose();
     }
 }

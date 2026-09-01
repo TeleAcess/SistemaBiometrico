@@ -1,4 +1,4 @@
-﻿namespace SistemaBiometrico.Api.DTOs;
+namespace SistemaBiometrico.Api.DTOs;
 
 public record DashboardStatsDto(
     int Total,
@@ -14,7 +14,7 @@ public record DashboardHistoryItemDto(
     string Hora,
     string Nombre,
     string Resultado,
-    double TiempoMs
+    double NivelConfianza
 );
 
 public record DashboardChartDto(

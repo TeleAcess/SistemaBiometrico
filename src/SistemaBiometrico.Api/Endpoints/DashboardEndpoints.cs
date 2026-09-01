@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Authorization;
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using SistemaBiometrico.Api.Data;
 using SistemaBiometrico.Api.DTOs;
@@ -7,250 +7,930 @@ namespace SistemaBiometrico.Api.Endpoints;
 
 public static class DashboardEndpoints
 {
-    public static IEndpointRouteBuilder MapDashboardEndpoints(this IEndpointRouteBuilder app)
+    /*
+     * Todos los registros biométricos actuales se almacenan en UTC.
+     *
+     * El Dashboard se presenta en hora de Ecuador continental:
+     *
+     * America/Guayaquil = UTC-5
+     *
+     * SQLite continúa almacenando UTC.
+     */
+    private static readonly TimeZoneInfo EcuadorTimeZone =
+        ResolveEcuadorTimeZone();
+
+    private static readonly CultureInfo EcuadorCulture =
+        CultureInfo.GetCultureInfo("es-EC");
+
+
+    public static IEndpointRouteBuilder MapDashboardEndpoints(
+        this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/dashboard")
+        var group = app
+            .MapGroup("/dashboard")
             .WithTags("Dashboard")
             .RequireAuthorization();
 
+
+        // ========================================================
         // GET /dashboard/stats
-        group.MapGet("/stats", async (AppDbContext db) =>
-        {
-            var total = await db.RegistrosAcceso.CountAsync();
-            var exitosos = await db.RegistrosAcceso.CountAsync(r => r.ResultadoDecision == "Permitido");
-            var denegados = await db.RegistrosAcceso.CountAsync(r => r.ResultadoDecision == "Denegado");
-            var desconocidos = await db.RegistrosAcceso.CountAsync(r => r.ResultadoDecision == "Desconocido");
-            var fallidos = await db.RegistrosAcceso.CountAsync(r => r.ResultadoDecision == "Fallido");
+        // ========================================================
 
-            // Si la tabla está vacía retorna 0, de lo contrario calcula el promedio
-            var promedioDuracionMs = total > 0
-                ? await db.RegistrosAcceso.AverageAsync(r => (double)r.DuracionMs)
-                : 0;
-
-            return Results.Ok(new DashboardStatsDto(
-                total,
-                exitosos,
-                denegados,
-                desconocidos,
-                fallidos,
-                Math.Round(promedioDuracionMs, 2)
-            ));
-        })
-        .WithName("GetDashboardStats")
-        .WithSummary("Estadísticas agregadas de reconocimientos")
-        .Produces<DashboardStatsDto>(StatusCodes.Status200OK);
-
-        // GET /dashboard/history?limit=50
-        //group.MapGet("/history", async (AppDbContext db, int limit = 50) =>
-        //{
-        //    var items = await db.RegistrosAcceso
-        //        .AsNoTracking()
-        //        .Include(r => r.UsuarioModeloIA)
-        //        .OrderByDescending(r => r.FechaHora)
-        //        .Take(limit)
-        //        .Select(r => new DashboardHistoryItemDto(
-        //            r.FechaHora.ToString("dd/MM/yyyy"),
-        //            r.FechaHora.ToString("HH:mm:ss"),
-        //            r.UsuarioModeloIA != null ? r.UsuarioModeloIA.Cargo : $"Usuario #{r.IdUsuario}",
-        //            r.ResultadoDecision,
-        //            (int)(r.DuracionMs) 
-        //        ))
-        //        .ToListAsync();
-
-        //    return Results.Ok(items);
-        //})
-        //.WithName("GetDashboardHistory")
-        //.WithSummary("Historial reciente de accesos")
-        //.Produces<List<DashboardHistoryItemDto>>(StatusCodes.Status200OK);
-        group.MapGet("/history", async (AppDbContext db, int limit = 50) =>
-        {
-            var query = from r in db.RegistrosAcceso.AsNoTracking()
-                        join u in db.UsuariosModeloIA on r.IdUsuario equals u.Id into uGroup
-                        from u in uGroup.DefaultIfEmpty()
-                        join p in db.Personas on u.Id equals p.IdUsuariosModeloIA into pGroup
-                        from p in pGroup.DefaultIfEmpty()
-                        orderby r.FechaHora descending
-                        select new
-                        {
-                            r.FechaHora,
-                            r.ResultadoDecision,
-                            r.DuracionMs,
-                            NombrePersona = p != null ? $"{p.Nombre} {p.Apellido}" : null,
-                            CargoUsuario = u != null ? u.Cargo : null,
-                            IdUsuario = r.IdUsuario
-                        };
-
-            var items = await query.Take(limit).ToListAsync();
-
-            var result = items.Select(r => new DashboardHistoryItemDto(
-                r.FechaHora.ToString("dd/MM/yyyy"),
-                r.FechaHora.ToString("HH:mm:ss"),
-                r.NombrePersona ?? r.CargoUsuario ?? $"Usuario #{r.IdUsuario}",
-                r.ResultadoDecision,
-                r.DuracionMs
-            )).ToList();
-
-            return Results.Ok(result);
-        })
-        .WithName("GetDashboardHistory")
-        .WithSummary("Historial reciente de accesos con nombre real del usuario")
-        .Produces<List<DashboardHistoryItemDto>>(StatusCodes.Status200OK);
-
-        // GET /dashboard/chart?rango=week
-        group.MapGet("/chart", async (AppDbContext db, string rango = "week") =>
-        {
-            var now = DateTime.UtcNow;
-            DashboardChartDto result;
-
-            switch (rango.ToLowerInvariant())
+        group.MapGet(
+            "/stats",
+            async (
+                AppDbContext db,
+                CancellationToken ct) =>
             {
-                case "today":
-                    result = await GetTodayChartAsync(db, now);
-                    break;
-                case "week":
-                    result = await GetWeekChartAsync(db, now);
-                    break;
-                case "month":
-                    result = await GetMonthChartAsync(db, now);
-                    break;
-                case "year":
-                    result = await GetYearChartAsync(db, now);
-                    break;
-                default:
-                    result = new DashboardChartDto(Array.Empty<string>(), Array.Empty<int>(), Array.Empty<int>());
-                    break;
-            }
+                var query =
+                    db.RegistrosAcceso
+                        .AsNoTracking();
 
-            return Results.Ok(result);
-        })
-        .WithName("GetDashboardChart")
-        .WithSummary("Datos para el gráfico de actividad")
-        .Produces<DashboardChartDto>(StatusCodes.Status200OK);
+                var total =
+                    await query.CountAsync(ct);
+
+                /*
+                 * Compatibilidad:
+                 *
+                 * registros históricos:
+                 *   Permitido
+                 *   Denegado
+                 *   Desconocido
+                 *   Fallido
+                 *
+                 * pipeline biométrico actual:
+                 *   access_granted
+                 *   access_denied
+                 *   unknown_user
+                 *   spoof_detected
+                 */
+                var exitosos =
+                    await query.CountAsync(
+                        r =>
+                            r.ResultadoDecision == "Permitido"
+                            ||
+                            r.ResultadoDecision == "access_granted",
+                        ct);
+
+                var denegados =
+                    await query.CountAsync(
+                        r =>
+                            r.ResultadoDecision == "Denegado"
+                            ||
+                            r.ResultadoDecision == "access_denied",
+                        ct);
+
+                var desconocidos =
+                    await query.CountAsync(
+                        r =>
+                            r.ResultadoDecision == "Desconocido"
+                            ||
+                            r.ResultadoDecision == "unknown_user",
+                        ct);
+
+                var fallidos =
+                    await query.CountAsync(
+                        r =>
+                            r.ResultadoDecision == "Fallido"
+                            ||
+                            r.ResultadoDecision == "spoof_detected",
+                        ct);
+
+                /*
+                 * No incluimos DuracionMs=0 porque significa
+                 * "todavía no medido", no una operación de 0 ms.
+                 */
+                var promedioDuracionMs =
+                    await query
+                        .Where(r => r.DuracionMs > 0)
+                        .Select(r => (double?)r.DuracionMs)
+                        .AverageAsync(ct)
+                    ?? 0.0;
+
+                return Results.Ok(
+                    new DashboardStatsDto(
+                        total,
+                        exitosos,
+                        denegados,
+                        desconocidos,
+                        fallidos,
+                        Math.Round(
+                            promedioDuracionMs,
+                            2)));
+            })
+            .WithName("GetDashboardStats")
+            .WithSummary(
+                "Estadísticas agregadas del sistema biométrico")
+            .Produces<DashboardStatsDto>(
+                StatusCodes.Status200OK);
+
+
+        // ========================================================
+        // GET /dashboard/history?limit=50
+        // ========================================================
+
+        group.MapGet(
+            "/history",
+            async (
+                AppDbContext db,
+                int limit,
+                CancellationToken ct) =>
+            {
+                limit =
+                    limit <= 0
+                        ? 50
+                        : Math.Clamp(
+                            limit,
+                            1,
+                            200);
+
+                /*
+                 * Primero obtenemos los registros.
+                 *
+                 * Los registros nuevos usan IdUsuarioModeloIA.
+                 *
+                 * Los históricos pueden depender todavía
+                 * de IdUsuario, por lo que conservamos fallback.
+                 */
+                var rows =
+                    await db.RegistrosAcceso
+                        .AsNoTracking()
+                        .OrderByDescending(
+                            r => r.FechaHora)
+                        .Take(limit)
+                        .Select(
+                            r => new
+                            {
+                                r.FechaHora,
+                                r.ResultadoDecision,
+                                r.NivelConfianza,
+
+                                UsuarioModeloIAId =
+                                    r.IdUsuarioModeloIA
+                                    ?? r.IdUsuario
+                            })
+                        .ToListAsync(ct);
+
+                var ids =
+                    rows
+                        .Select(
+                            r => r.UsuarioModeloIAId)
+                        .Distinct()
+                        .ToList();
+
+                var usuarios =
+                    await db.UsuariosModeloIA
+                        .AsNoTracking()
+                        .Where(
+                            u => ids.Contains(u.Id))
+                        .ToDictionaryAsync(
+                            u => u.Id,
+                            ct);
+
+                var personas =
+                    await db.Personas
+                        .AsNoTracking()
+                        .Where(
+                            p =>
+                                p.IdUsuariosModeloIA.HasValue
+                                &&
+                                ids.Contains(
+                                    p.IdUsuariosModeloIA.Value))
+                        .Select(
+                            p => new
+                            {
+                                UsuarioModeloIAId =
+                                    p.IdUsuariosModeloIA!.Value,
+
+                                p.Nombre,
+                                p.Apellido
+                            })
+                        .ToListAsync(ct);
+
+                var personasPorUsuario =
+                    personas
+                        .GroupBy(
+                            p => p.UsuarioModeloIAId)
+                        .ToDictionary(
+                            g => g.Key,
+                            g => g.First());
+
+                var result =
+                    rows
+                        .Select(
+                            row =>
+                            {
+                                var local =
+                                    ConvertUtcToEcuador(
+                                        row.FechaHora);
+
+                                var resultado =
+                                    NormalizeDecisionForDisplay(
+                                        row.ResultadoDecision);
+
+                                string nombre;
+
+                                if (IsUnknownDecision(
+                                    row.ResultadoDecision))
+                                {
+                                    nombre =
+                                        "Desconocido";
+                                }
+                                else if (
+                                    personasPorUsuario.TryGetValue(
+                                        row.UsuarioModeloIAId,
+                                        out var persona))
+                                {
+                                    nombre =
+                                        string.Join(
+                                            " ",
+                                            new[]
+                                            {
+                                                persona.Nombre,
+                                                persona.Apellido
+                                            }
+                                            .Where(
+                                                x =>
+                                                    !string.IsNullOrWhiteSpace(
+                                                        x)))
+                                        .Trim();
+
+                                    if (string.IsNullOrWhiteSpace(
+                                        nombre))
+                                    {
+                                        nombre =
+                                            $"Usuario #{row.UsuarioModeloIAId}";
+                                    }
+                                }
+                                else if (
+                                    usuarios.TryGetValue(
+                                        row.UsuarioModeloIAId,
+                                        out var usuario)
+                                    &&
+                                    !string.IsNullOrWhiteSpace(
+                                        usuario.Cargo))
+                                {
+                                    nombre =
+                                        usuario.Cargo;
+                                }
+                                else
+                                {
+                                    nombre =
+                                        $"Usuario #{row.UsuarioModeloIAId}";
+                                }
+
+                                return new DashboardHistoryItemDto(
+                                    Fecha:
+                                        local.ToString(
+                                            "dd/MM/yyyy",
+                                            EcuadorCulture),
+
+                                    Hora:
+                                        local.ToString(
+                                            "HH:mm:ss",
+                                            EcuadorCulture),
+
+                                    Nombre:
+                                        nombre,
+
+                                    Resultado:
+                                        resultado,
+
+                                    NivelConfianza:
+                                        Math.Clamp(
+                                            (double)row.NivelConfianza,
+                                            0.0,
+                                            1.0)
+                                );
+                            })
+                        .ToList();
+
+                return Results.Ok(result);
+            })
+            .WithName("GetDashboardHistory")
+            .WithSummary(
+                "Historial reciente convertido a hora de Ecuador")
+            .Produces<List<DashboardHistoryItemDto>>(
+                StatusCodes.Status200OK);
+
+
+        // ========================================================
+        // GET /dashboard/chart?rango=week
+        // ========================================================
+
+        group.MapGet(
+            "/chart",
+            async (
+                AppDbContext db,
+                string? rango,
+                CancellationToken ct) =>
+            {
+                var normalizedRange =
+                    string.IsNullOrWhiteSpace(rango)
+                        ? "week"
+                        : rango
+                            .Trim()
+                            .ToLowerInvariant();
+
+                var nowUtc =
+                    DateTime.UtcNow;
+
+                var result =
+                    normalizedRange switch
+                    {
+                        "today" =>
+                            await GetTodayChartAsync(
+                                db,
+                                nowUtc,
+                                ct),
+
+                        "week" =>
+                            await GetWeekChartAsync(
+                                db,
+                                nowUtc,
+                                ct),
+
+                        "month" =>
+                            await GetMonthChartAsync(
+                                db,
+                                nowUtc,
+                                ct),
+
+                        "year" =>
+                            await GetYearChartAsync(
+                                db,
+                                nowUtc,
+                                ct),
+
+                        _ =>
+                            await GetWeekChartAsync(
+                                db,
+                                nowUtc,
+                                ct)
+                    };
+
+                return Results.Ok(result);
+            })
+            .WithName("GetDashboardChart")
+            .WithSummary(
+                "Actividad biométrica agrupada usando hora local de Ecuador")
+            .Produces<DashboardChartDto>(
+                StatusCodes.Status200OK);
+
 
         return app;
     }
 
-    //private static async Task<DashboardChartDto> GetTodayChartAsync(AppDbContext db, DateTime now)
-    //{
-    //    var hoy = now.Date;
 
-    //    var horas = Enumerable.Range(0, 24).Select(h => hoy.AddHours(h)).ToList();
-    //    var labels = horas.Select(h => $"{h.Hour:00}:00").ToArray();
-    //    var exitosos = new int[24];
-    //    var denegados = new int[24];
+    // ============================================================
+    // TODAY
+    // ============================================================
 
-    //    var datosAgrupados = await db.RegistrosAcceso
-    //.AsNoTracking()
-    //.Where(r => r.FechaHora >= hoy)
-    //.GroupBy(r => new { Hora = r.FechaHora.Hour, r.ResultadoDecision })
-    //.Select(g => new {
-    //    Hora = g.Key.Hora,
-    //    Resultado = g.Key.ResultadoDecision,
-    //    Total = g.Count()
-    //})
-    //.ToListAsync();
-
-    //    for (int i = 0; i < 24; i++)
-    //    {
-    //        exitosos[i] = datosAgrupados.FirstOrDefault(d => d.Hora == i && d.Resultado == "Permitido")?.Total ?? 0;
-    //        denegados[i] = datosAgrupados.FirstOrDefault(d => d.Hora == i && d.Resultado == "Denegado")?.Total ?? 0;
-    //    }
-
-    //    return new DashboardChartDto(labels, exitosos, denegados);
-    //}
-
-    private static async Task<DashboardChartDto> GetTodayChartAsync(AppDbContext db, DateTime now)
+    private static async Task<DashboardChartDto>
+        GetTodayChartAsync(
+            AppDbContext db,
+            DateTime nowUtc,
+            CancellationToken ct)
     {
-        var inicioHoy = new DateTime(now.Year, now.Month, now.Day, 0, 0, 0, DateTimeKind.Utc);
-        var finHoy = inicioHoy.AddDays(1);
+        var nowLocal =
+            ConvertUtcToEcuador(
+                nowUtc);
 
-        var regs = await db.RegistrosAcceso
-            .AsNoTracking()
-            .Where(r => r.FechaHora >= inicioHoy && r.FechaHora < finHoy)
-            .ToListAsync();
+        var startLocal =
+            nowLocal.Date;
 
-        var labels = Enumerable.Range(0, 24).Select(h => $"{h:00}:00").ToArray();
-        var exitosos = new int[24];
-        var denegados = new int[24];
+        var endLocal =
+            startLocal.AddDays(1);
 
-        for (int i = 0; i < 24; i++)
+        var rows =
+            await LoadRangeAsync(
+                db,
+                startLocal,
+                endLocal,
+                ct);
+
+        var labels =
+            Enumerable
+                .Range(0, 24)
+                .Select(
+                    h => $"{h:00}:00")
+                .ToArray();
+
+        var exitosos =
+            new int[24];
+
+        var denegados =
+            new int[24];
+
+        foreach (var row in rows)
         {
-            var hora = i;
-            var chunk = regs.Where(r => r.FechaHora.Hour == hora).ToList();
-            exitosos[i] = chunk.Count(r => r.ResultadoDecision == "Permitido");
-            denegados[i] = chunk.Count(r => r.ResultadoDecision == "Denegado");
+            var local =
+                ConvertUtcToEcuador(
+                    row.FechaHora);
+
+            var index =
+                local.Hour;
+
+            if (IsSuccessDecision(
+                row.ResultadoDecision))
+            {
+                exitosos[index]++;
+            }
+            else if (IsDeniedDecision(
+                row.ResultadoDecision))
+            {
+                denegados[index]++;
+            }
         }
 
-        return new DashboardChartDto(labels, exitosos, denegados);
-    }
-    private static async Task<DashboardChartDto> GetWeekChartAsync(AppDbContext db, DateTime now)
-    {
-        var hace6Dias = now.Date.AddDays(-6);
-        var regs = await db.RegistrosAcceso
-            .AsNoTracking()
-            .Where(r => r.FechaHora >= hace6Dias)
-            .ToListAsync();
-
-        var dias = Enumerable.Range(0, 7).Select(i => hace6Dias.AddDays(i)).ToList();
-        var labels = dias.Select(d => d.ToString("ddd", new System.Globalization.CultureInfo("es-ES"))).ToArray();
-        var exitosos = new int[7];
-        var denegados = new int[7];
-
-        for (int i = 0; i < 7; i++)
-        {
-            var dia = dias[i];
-            var chunk = regs.Where(r => r.FechaHora.Date == dia.Date).ToList();
-            exitosos[i] = chunk.Count(r => r.ResultadoDecision == "Permitido");
-            denegados[i] = chunk.Count(r => r.ResultadoDecision == "Denegado");
-        }
-
-        return new DashboardChartDto(labels, exitosos, denegados);
+        return new DashboardChartDto(
+            labels,
+            exitosos,
+            denegados);
     }
 
-    private static async Task<DashboardChartDto> GetMonthChartAsync(AppDbContext db, DateTime now)
+
+    // ============================================================
+    // WEEK - últimos 7 días incluyendo hoy
+    // ============================================================
+
+    private static async Task<DashboardChartDto>
+        GetWeekChartAsync(
+            AppDbContext db,
+            DateTime nowUtc,
+            CancellationToken ct)
     {
-        var inicioMes = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var regs = await db.RegistrosAcceso
-            .AsNoTracking()
-            .Where(r => r.FechaHora >= inicioMes)
-            .ToListAsync();
+        var nowLocal =
+            ConvertUtcToEcuador(
+                nowUtc);
 
-        var diasEnMes = DateTime.DaysInMonth(now.Year, now.Month);
-        var labels = Enumerable.Range(1, diasEnMes).Select(d => d.ToString()).ToArray();
-        var exitosos = new int[diasEnMes];
-        var denegados = new int[diasEnMes];
+        var startLocal =
+            nowLocal
+                .Date
+                .AddDays(-6);
 
-        for (int i = 0; i < diasEnMes; i++)
+        var endLocal =
+            nowLocal
+                .Date
+                .AddDays(1);
+
+        var rows =
+            await LoadRangeAsync(
+                db,
+                startLocal,
+                endLocal,
+                ct);
+
+        var days =
+            Enumerable
+                .Range(0, 7)
+                .Select(
+                    i =>
+                        startLocal
+                            .AddDays(i))
+                .ToArray();
+
+        var labels =
+            days
+                .Select(
+                    d =>
+                        d.ToString(
+                            "ddd dd",
+                            EcuadorCulture))
+                .ToArray();
+
+        var exitosos =
+            new int[7];
+
+        var denegados =
+            new int[7];
+
+        foreach (var row in rows)
         {
-            var dia = i + 1;
-            var chunk = regs.Where(r => r.FechaHora.Day == dia).ToList();
-            exitosos[i] = chunk.Count(r => r.ResultadoDecision == "Permitido");
-            denegados[i] = chunk.Count(r => r.ResultadoDecision == "Denegado");
+            var local =
+                ConvertUtcToEcuador(
+                    row.FechaHora);
+
+            var index =
+                (local.Date - startLocal.Date)
+                    .Days;
+
+            if (index < 0 ||
+                index >= 7)
+            {
+                continue;
+            }
+
+            if (IsSuccessDecision(
+                row.ResultadoDecision))
+            {
+                exitosos[index]++;
+            }
+            else if (IsDeniedDecision(
+                row.ResultadoDecision))
+            {
+                denegados[index]++;
+            }
         }
 
-        return new DashboardChartDto(labels, exitosos, denegados);
+        return new DashboardChartDto(
+            labels,
+            exitosos,
+            denegados);
     }
 
-    private static async Task<DashboardChartDto> GetYearChartAsync(AppDbContext db, DateTime now)
+
+    // ============================================================
+    // MONTH
+    // ============================================================
+
+    private static async Task<DashboardChartDto>
+        GetMonthChartAsync(
+            AppDbContext db,
+            DateTime nowUtc,
+            CancellationToken ct)
     {
-        var inicioAño = new DateTime(now.Year, 1, 1, 0, 0, 0, DateTimeKind.Utc);
-        var regs = await db.RegistrosAcceso
-            .AsNoTracking()
-            .Where(r => r.FechaHora >= inicioAño)
-            .ToListAsync();
+        var nowLocal =
+            ConvertUtcToEcuador(
+                nowUtc);
 
-        var meses = new[] { "Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic" };
-        var exitosos = new int[12];
-        var denegados = new int[12];
+        var startLocal =
+            new DateTime(
+                nowLocal.Year,
+                nowLocal.Month,
+                1,
+                0,
+                0,
+                0,
+                DateTimeKind.Unspecified);
 
-        for (int i = 0; i < 12; i++)
+        var endLocal =
+            startLocal.AddMonths(1);
+
+        var rows =
+            await LoadRangeAsync(
+                db,
+                startLocal,
+                endLocal,
+                ct);
+
+        var daysInMonth =
+            DateTime.DaysInMonth(
+                nowLocal.Year,
+                nowLocal.Month);
+
+        var labels =
+            Enumerable
+                .Range(
+                    1,
+                    daysInMonth)
+                .Select(
+                    d => d.ToString(
+                        EcuadorCulture))
+                .ToArray();
+
+        var exitosos =
+            new int[daysInMonth];
+
+        var denegados =
+            new int[daysInMonth];
+
+        foreach (var row in rows)
         {
-            var mes = i + 1;
-            var chunk = regs.Where(r => r.FechaHora.Month == mes).ToList();
-            exitosos[i] = chunk.Count(r => r.ResultadoDecision == "Permitido");
-            denegados[i] = chunk.Count(r => r.ResultadoDecision == "Denegado");
+            var local =
+                ConvertUtcToEcuador(
+                    row.FechaHora);
+
+            var index =
+                local.Day - 1;
+
+            if (index < 0 ||
+                index >= daysInMonth)
+            {
+                continue;
+            }
+
+            if (IsSuccessDecision(
+                row.ResultadoDecision))
+            {
+                exitosos[index]++;
+            }
+            else if (IsDeniedDecision(
+                row.ResultadoDecision))
+            {
+                denegados[index]++;
+            }
         }
 
-        return new DashboardChartDto(meses, exitosos, denegados);
+        return new DashboardChartDto(
+            labels,
+            exitosos,
+            denegados);
+    }
+
+
+    // ============================================================
+    // YEAR
+    // ============================================================
+
+    private static async Task<DashboardChartDto>
+        GetYearChartAsync(
+            AppDbContext db,
+            DateTime nowUtc,
+            CancellationToken ct)
+    {
+        var nowLocal =
+            ConvertUtcToEcuador(
+                nowUtc);
+
+        var startLocal =
+            new DateTime(
+                nowLocal.Year,
+                1,
+                1,
+                0,
+                0,
+                0,
+                DateTimeKind.Unspecified);
+
+        var endLocal =
+            startLocal.AddYears(1);
+
+        var rows =
+            await LoadRangeAsync(
+                db,
+                startLocal,
+                endLocal,
+                ct);
+
+        var labels =
+            new[]
+            {
+                "Ene",
+                "Feb",
+                "Mar",
+                "Abr",
+                "May",
+                "Jun",
+                "Jul",
+                "Ago",
+                "Sep",
+                "Oct",
+                "Nov",
+                "Dic"
+            };
+
+        var exitosos =
+            new int[12];
+
+        var denegados =
+            new int[12];
+
+        foreach (var row in rows)
+        {
+            var local =
+                ConvertUtcToEcuador(
+                    row.FechaHora);
+
+            var index =
+                local.Month - 1;
+
+            if (index < 0 ||
+                index >= 12)
+            {
+                continue;
+            }
+
+            if (IsSuccessDecision(
+                row.ResultadoDecision))
+            {
+                exitosos[index]++;
+            }
+            else if (IsDeniedDecision(
+                row.ResultadoDecision))
+            {
+                denegados[index]++;
+            }
+        }
+
+        return new DashboardChartDto(
+            labels,
+            exitosos,
+            denegados);
+    }
+
+
+    // ============================================================
+    // RANGE
+    // ============================================================
+
+    private static async Task<List<ChartRecord>>
+        LoadRangeAsync(
+            AppDbContext db,
+            DateTime startLocal,
+            DateTime endLocal,
+            CancellationToken ct)
+    {
+        var startUtc =
+            ConvertEcuadorBoundaryToUtc(
+                startLocal);
+
+        var endUtc =
+            ConvertEcuadorBoundaryToUtc(
+                endLocal);
+
+        return await db.RegistrosAcceso
+            .AsNoTracking()
+            .Where(
+                r =>
+                    r.FechaHora >= startUtc
+                    &&
+                    r.FechaHora < endUtc)
+            .Select(
+                r => new ChartRecord
+                {
+                    FechaHora =
+                        r.FechaHora,
+
+                    ResultadoDecision =
+                        r.ResultadoDecision
+                })
+            .ToListAsync(ct);
+    }
+
+
+    // ============================================================
+    // DECISION HELPERS
+    // ============================================================
+
+    private static bool IsSuccessDecision(
+        string? value)
+    {
+        return string.Equals(
+                   value,
+                   "Permitido",
+                   StringComparison.OrdinalIgnoreCase)
+               ||
+               string.Equals(
+                   value,
+                   "access_granted",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    private static bool IsDeniedDecision(
+        string? value)
+    {
+        return string.Equals(
+                   value,
+                   "Denegado",
+                   StringComparison.OrdinalIgnoreCase)
+               ||
+               string.Equals(
+                   value,
+                   "access_denied",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    private static bool IsUnknownDecision(
+        string? value)
+    {
+        return string.Equals(
+                   value,
+                   "Desconocido",
+                   StringComparison.OrdinalIgnoreCase)
+               ||
+               string.Equals(
+                   value,
+                   "unknown_user",
+                   StringComparison.OrdinalIgnoreCase);
+    }
+
+
+    private static string NormalizeDecisionForDisplay(
+        string? value)
+    {
+        var normalized =
+            value?
+                .Trim()
+                .ToLowerInvariant();
+
+        return normalized switch
+        {
+            "permitido"
+                or "access_granted"
+                => "Aceptado",
+
+            "denegado"
+                or "access_denied"
+                => "Denegado",
+
+            "desconocido"
+                or "unknown_user"
+                => "Desconocido",
+
+            "fallido"
+                or "spoof_detected"
+                => "Fallido",
+
+            null
+                or ""
+                => "Sin resultado",
+
+            _ =>
+                value!.Trim()
+        };
+    }
+
+
+    // ============================================================
+    // TIMEZONE HELPERS
+    // ============================================================
+
+    private static TimeZoneInfo ResolveEcuadorTimeZone()
+    {
+        try
+        {
+            return TimeZoneInfo.FindSystemTimeZoneById(
+                "America/Guayaquil");
+        }
+        catch (TimeZoneNotFoundException)
+        {
+            return TimeZoneInfo.CreateCustomTimeZone(
+                id:
+                    "America/Guayaquil-Fallback",
+
+                baseUtcOffset:
+                    TimeSpan.FromHours(-5),
+
+                displayName:
+                    "Ecuador (UTC-5)",
+
+                standardDisplayName:
+                    "Ecuador (UTC-5)");
+        }
+        catch (InvalidTimeZoneException)
+        {
+            return TimeZoneInfo.CreateCustomTimeZone(
+                id:
+                    "America/Guayaquil-Fallback",
+
+                baseUtcOffset:
+                    TimeSpan.FromHours(-5),
+
+                displayName:
+                    "Ecuador (UTC-5)",
+
+                standardDisplayName:
+                    "Ecuador (UTC-5)");
+        }
+    }
+
+
+    private static DateTime ConvertUtcToEcuador(
+        DateTime value)
+    {
+        var utc =
+            value.Kind switch
+            {
+                DateTimeKind.Utc =>
+                    value,
+
+                DateTimeKind.Local =>
+                    value.ToUniversalTime(),
+
+                _ =>
+                    DateTime.SpecifyKind(
+                        value,
+                        DateTimeKind.Utc)
+            };
+
+        return TimeZoneInfo.ConvertTimeFromUtc(
+            utc,
+            EcuadorTimeZone);
+    }
+
+
+    private static DateTime ConvertEcuadorBoundaryToUtc(
+        DateTime localValue)
+    {
+        var unspecified =
+            DateTime.SpecifyKind(
+                localValue,
+                DateTimeKind.Unspecified);
+
+        return TimeZoneInfo.ConvertTimeToUtc(
+            unspecified,
+            EcuadorTimeZone);
+    }
+
+
+    private sealed class ChartRecord
+    {
+        public DateTime FechaHora { get; init; }
+
+        public string ResultadoDecision { get; init; }
+            = string.Empty;
     }
 }

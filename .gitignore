@@ -21,3 +21,6 @@ wwwroot/_framework/
 # Archivos de configuración de entorno local
 appsettings.Development.json
 appsettings.Local.json
+
+#Archivos backup 
+backups/

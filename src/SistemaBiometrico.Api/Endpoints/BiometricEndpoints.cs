@@ -17,6 +17,7 @@ public static class BiometricEndpoints
             .WithTags("Biométrico — Motor IA")
             .RequireAuthorization();
 
+
         // ========================================================
         // HEALTH
         // ========================================================
@@ -51,6 +52,7 @@ public static class BiometricEndpoints
             .ProducesProblem(
                 StatusCodes.Status503ServiceUnavailable);
 
+
         // ========================================================
         // STATUS
         // ========================================================
@@ -82,6 +84,7 @@ public static class BiometricEndpoints
             .ProducesProblem(
                 StatusCodes.Status503ServiceUnavailable);
 
+
         // ========================================================
         // RECOGNITION
         // ========================================================
@@ -105,6 +108,7 @@ public static class BiometricEndpoints
                 "Último reconocimiento facial procesado")
             .Produces<RecognitionApiResponse>(
                 StatusCodes.Status200OK);
+
 
         // ========================================================
         // ACCESS
@@ -148,6 +152,7 @@ public static class BiometricEndpoints
             .Produces<AccessApiResponse>(
                 StatusCodes.Status200OK);
 
+
         // ========================================================
         // USERS
         // ========================================================
@@ -164,7 +169,8 @@ public static class BiometricEndpoints
                 if (users is null)
                 {
                     return Results.Problem(
-                        title: "Usuarios biométricos no disponibles",
+                        title:
+                            "Usuarios biométricos no disponibles",
                         statusCode:
                             StatusCodes.Status503ServiceUnavailable);
                 }
@@ -179,6 +185,7 @@ public static class BiometricEndpoints
             .WithName("GetBiometricUsers")
             .WithSummary(
                 "Lista de usuarios cargados en el motor biométrico");
+
 
         group.MapGet(
             "/users/{userKey}",
@@ -206,6 +213,7 @@ public static class BiometricEndpoints
             })
             .WithName("GetBiometricUser");
 
+
         // ========================================================
         // ADOPT EXISTING BIOMETRIC USER
         // ========================================================
@@ -219,22 +227,40 @@ public static class BiometricEndpoints
                 CancellationToken ct) =>
             {
                 var userKey =
-                    NormalizeUserKey(request.UserKey);
+                    NormalizeUserKey(
+                        request.UserKey);
 
                 var nombre =
-                    NormalizeText(request.Nombre);
+                    NormalizeText(
+                        request.Nombre);
 
                 var apellido =
-                    NormalizeText(request.Apellido);
+                    NormalizeText(
+                        request.Apellido);
+
+                /*
+                 * La cédula se maneja como identificador textual.
+                 *
+                 * Esto evita:
+                 * - overflow de Int32;
+                 * - pérdida de ceros iniciales;
+                 * - tratamiento aritmético de un identificador.
+                 */
+                var cedula =
+                    NormalizeCedula(
+                        request.Cedula);
 
                 var cargo =
-                    NormalizeOptionalText(request.Cargo);
+                    NormalizeOptionalText(
+                        request.Cargo);
 
                 var observacion =
-                    NormalizeOptionalText(request.Observacion);
+                    NormalizeOptionalText(
+                        request.Observacion);
 
                 var validationErrors =
                     new Dictionary<string, string[]>();
+
 
                 if (userKey is null)
                 {
@@ -244,6 +270,7 @@ public static class BiometricEndpoints
                     ];
                 }
 
+
                 if (nombre is null)
                 {
                     validationErrors["nombre"] =
@@ -251,6 +278,7 @@ public static class BiometricEndpoints
                         "El nombre es obligatorio."
                     ];
                 }
+
 
                 if (apellido is null)
                 {
@@ -260,19 +288,23 @@ public static class BiometricEndpoints
                     ];
                 }
 
-                if (request.Cedula <= 0)
+
+                if (cedula is null)
                 {
                     validationErrors["cedula"] =
                     [
-                        "La cédula debe ser mayor que cero."
+                        "La cédula debe contener únicamente números " +
+                        "y tener entre 6 y 20 dígitos."
                     ];
                 }
+
 
                 if (validationErrors.Count > 0)
                 {
                     return Results.ValidationProblem(
                         validationErrors);
                 }
+
 
                 // ------------------------------------------------
                 // 1. Comprobar existencia real en FastAPI.
@@ -294,6 +326,7 @@ public static class BiometricEndpoints
                             StatusCodes.Status404NotFound);
                 }
 
+
                 // ------------------------------------------------
                 // 2. Evitar adoptar dos veces el mismo user_key.
                 // ------------------------------------------------
@@ -303,7 +336,8 @@ public static class BiometricEndpoints
                         .AsNoTracking()
                         .FirstOrDefaultAsync(
                             u =>
-                                u.BiometricUserKey == userKey,
+                                u.BiometricUserKey ==
+                                userKey,
                             ct);
 
                 if (existingBiometricUser is not null)
@@ -313,11 +347,14 @@ public static class BiometricEndpoints
                         {
                             title =
                                 "Usuario biométrico ya vinculado",
+
                             userKey,
+
                             usuarioModeloIAId =
                                 existingBiometricUser.Id
                         });
                 }
+
 
                 // ------------------------------------------------
                 // 3. Evitar duplicidad de persona por cédula.
@@ -328,7 +365,8 @@ public static class BiometricEndpoints
                         .AsNoTracking()
                         .FirstOrDefaultAsync(
                             p =>
-                                p.Cedula == request.Cedula,
+                                p.Cedula ==
+                                cedula,
                             ct);
 
                 if (existingPersona is not null)
@@ -338,12 +376,15 @@ public static class BiometricEndpoints
                         {
                             title =
                                 "La persona ya existe",
+
                             personaId =
                                 existingPersona.Id,
+
                             cedula =
                                 existingPersona.Cedula
                         });
                 }
+
 
                 // ------------------------------------------------
                 // 4. Crear vínculo DB de forma transaccional.
@@ -355,72 +396,102 @@ public static class BiometricEndpoints
 
                 try
                 {
-                    var now = DateTime.UtcNow;
+                    var now =
+                        DateTime.UtcNow;
+
 
                     var usuarioModeloIA =
                         new UsuariosModeloIA
                         {
-                            BiometricUserKey = userKey,
-                            ExternalId = null,
+                            BiometricUserKey =
+                                userKey,
+
+                            ExternalId =
+                                null,
 
                             Cargo =
-                                cargo ??
-                                "Sin especificar",
+                                cargo
+                                ?? "Sin especificar",
 
                             Observacion =
-                                observacion ??
-                                "Usuario biométrico existente adoptado",
+                                observacion
+                                ?? "Usuario biométrico existente adoptado",
 
-                            FotoUrl = string.Empty,
+                            FotoUrl =
+                                string.Empty,
 
-                            FechaCreacion = now,
-                            FechaModificacion = now
+                            FechaCreacion =
+                                now,
+
+                            FechaModificacion =
+                                now
                         };
+
 
                     db.UsuariosModeloIA.Add(
                         usuarioModeloIA);
 
                     await db.SaveChangesAsync(ct);
 
+
                     var persona =
                         new Persona
                         {
-                            Nombre = nombre!,
-                            Apellido = apellido!,
-                            Cedula = request.Cedula,
+                            Nombre =
+                                nombre!,
 
-                            FechaCreacion = now,
-                            FechaModificacion = now,
+                            Apellido =
+                                apellido!,
 
-                            IdUsuariosSistema = null,
+                            Cedula =
+                                cedula!,
+
+                            FechaCreacion =
+                                now,
+
+                            FechaModificacion =
+                                now,
+
+                            IdUsuariosSistema =
+                                null,
+
                             IdUsuariosModeloIA =
                                 usuarioModeloIA.Id
                         };
 
-                    db.Personas.Add(persona);
+
+                    db.Personas.Add(
+                        persona);
 
                     await db.SaveChangesAsync(ct);
 
-                    // ExternalId técnico generado únicamente
-                    // después de tener Persona.Id estable.
-                    //
-                    // No contiene nombre ni cédula.
+
+                    /*
+                     * ExternalId técnico generado únicamente
+                     * después de tener Persona.Id estable.
+                     *
+                     * No contiene nombre ni cédula.
+                     */
                     usuarioModeloIA.ExternalId =
                         $"person:{persona.Id}";
 
                     usuarioModeloIA.FechaModificacion =
                         DateTime.UtcNow;
 
+
                     await db.SaveChangesAsync(ct);
 
                     await transaction.CommitAsync(ct);
+
 
                     return Results.Ok(
                         new AdoptBiometricUserResponse(
                             persona.Id,
                             usuarioModeloIA.Id,
-                            usuarioModeloIA.BiometricUserKey!,
-                            usuarioModeloIA.ExternalId,
+                            usuarioModeloIA
+                                .BiometricUserKey!,
+                            usuarioModeloIA
+                                .ExternalId,
                             persona.Nombre,
                             persona.Apellido,
                             persona.Cedula));
@@ -442,12 +513,14 @@ public static class BiometricEndpoints
                 catch
                 {
                     await transaction.RollbackAsync(ct);
+
                     throw;
                 }
             })
             .WithName("AdoptBiometricUser")
             .WithSummary(
-                "Vincula un usuario ya existente en FastAPI con una persona .NET")
+                "Vincula un usuario ya existente en FastAPI " +
+                "con una persona .NET")
             .Produces<AdoptBiometricUserResponse>(
                 StatusCodes.Status200OK)
             .ProducesValidationProblem()
@@ -455,6 +528,11 @@ public static class BiometricEndpoints
                 StatusCodes.Status404NotFound)
             .ProducesProblem(
                 StatusCodes.Status409Conflict);
+
+
+        // ========================================================
+        // ENABLE USER
+        // ========================================================
 
         group.MapPost(
             "/users/{userKey}/enable",
@@ -481,7 +559,8 @@ public static class BiometricEndpoints
                         new
                         {
                             success = true,
-                            userKey = normalizedUserKey
+                            userKey =
+                                normalizedUserKey
                         })
                     : Results.Problem(
                         title:
@@ -490,6 +569,11 @@ public static class BiometricEndpoints
                             StatusCodes.Status502BadGateway);
             })
             .WithName("EnableBiometricUser");
+
+
+        // ========================================================
+        // DISABLE USER
+        // ========================================================
 
         group.MapPost(
             "/users/{userKey}/disable",
@@ -516,7 +600,8 @@ public static class BiometricEndpoints
                         new
                         {
                             success = true,
-                            userKey = normalizedUserKey
+                            userKey =
+                                normalizedUserKey
                         })
                     : Results.Problem(
                         title:
@@ -525,6 +610,11 @@ public static class BiometricEndpoints
                             StatusCodes.Status502BadGateway);
             })
             .WithName("DisableBiometricUser");
+
+
+        // ========================================================
+        // DELETE USER
+        // ========================================================
 
         group.MapDelete(
             "/users/{userKey}",
@@ -556,6 +646,11 @@ public static class BiometricEndpoints
             })
             .WithName("DeleteBiometricUser");
 
+
+        // ========================================================
+        // RELOAD USERS
+        // ========================================================
+
         group.MapPost(
             "/users/reload",
             async (
@@ -578,6 +673,517 @@ public static class BiometricEndpoints
                             StatusCodes.Status502BadGateway);
             })
             .WithName("ReloadBiometricUsers");
+
+
+
+        // ========================================================
+        // LINKED ENROLLMENT - ALTA OFICIAL DESDE TELEACCESS
+        // ========================================================
+
+        group.MapPost(
+            "/enrollment/start-linked",
+            async (
+                AdoptBiometricUserRequest request,
+                BiometricClient client,
+                AppDbContext db,
+                CancellationToken ct) =>
+            {
+                var userKey =
+                    NormalizeUserKey(
+                        request.UserKey);
+
+                var nombre =
+                    NormalizeText(
+                        request.Nombre);
+
+                var apellido =
+                    NormalizeText(
+                        request.Apellido);
+
+                var cedula =
+                    NormalizeCedula(
+                        request.Cedula);
+
+                var cargo =
+                    NormalizeOptionalText(
+                        request.Cargo);
+
+                var observacion =
+                    NormalizeOptionalText(
+                        request.Observacion);
+
+
+                var validationErrors =
+                    new Dictionary<string, string[]>();
+
+
+                if (userKey is null)
+                {
+                    validationErrors["userKey"] =
+                    [
+                        "El user key es obligatorio."
+                    ];
+                }
+
+
+                if (nombre is null)
+                {
+                    validationErrors["nombre"] =
+                    [
+                        "El nombre es obligatorio."
+                    ];
+                }
+
+
+                if (apellido is null)
+                {
+                    validationErrors["apellido"] =
+                    [
+                        "El apellido es obligatorio."
+                    ];
+                }
+
+
+                if (cedula is null)
+                {
+                    validationErrors["cedula"] =
+                    [
+                        "La cédula debe contener únicamente números y tener entre 6 y 20 dígitos."
+                    ];
+                }
+
+
+                if (validationErrors.Count > 0)
+                {
+                    return Results.ValidationProblem(
+                        validationErrors);
+                }
+
+
+                // ------------------------------------------------
+                // 1. No sobrescribir biometrías existentes.
+                // ------------------------------------------------
+
+                var fastApiExisting =
+                    await client.GetUserAsync(
+                        userKey!,
+                        ct);
+
+                if (fastApiExisting is not null)
+                {
+                    return Results.Conflict(
+                        new
+                        {
+                            title =
+                                "El usuario biométrico ya existe",
+
+                            detail =
+                                $"FastAPI ya contiene '{userKey}'.",
+
+                            userKey
+                        });
+                }
+
+
+                /*
+                 * createdUsuarioModeloIA:
+                 * usuario IA creado en esta llamada.
+                 *
+                 * createdPersona:
+                 * Persona completamente nueva en esta llamada.
+                 *
+                 * attachedExistingPersona:
+                 * una Persona existente recibió una nueva FK
+                 * IdUsuariosModeloIA.
+                 *
+                 * Estos flags se usan para compensación si FastAPI
+                 * no logra iniciar.
+                 */
+                var createdUsuarioModeloIA =
+                    false;
+
+                var createdPersona =
+                    false;
+
+                var attachedExistingPersona =
+                    false;
+
+
+                UsuariosModeloIA? usuarioModeloIA =
+                    await db.UsuariosModeloIA
+                        .FirstOrDefaultAsync(
+                            u =>
+                                u.BiometricUserKey ==
+                                userKey,
+                            ct);
+
+                Persona? persona =
+                    null;
+
+
+                // ------------------------------------------------
+                // 2. Reutilizar intento local pendiente.
+                // ------------------------------------------------
+
+                if (usuarioModeloIA is not null)
+                {
+                    persona =
+                        await db.Personas
+                            .FirstOrDefaultAsync(
+                                p =>
+                                    p.IdUsuariosModeloIA ==
+                                    usuarioModeloIA.Id,
+                                ct);
+
+                    if (persona is null)
+                    {
+                        return Results.Conflict(
+                            new
+                            {
+                                title =
+                                    "Identidad local inconsistente",
+
+                                detail =
+                                    "Existe UsuariosModeloIA pero no existe Persona vinculada.",
+
+                                userKey
+                            });
+                    }
+
+
+                    if (!string.Equals(
+                            persona.Cedula,
+                            cedula,
+                            StringComparison.Ordinal))
+                    {
+                        return Results.Conflict(
+                            new
+                            {
+                                title =
+                                    "El user key local pertenece a otra persona",
+
+                                userKey
+                            });
+                    }
+
+
+                    persona.Nombre =
+                        nombre!;
+
+                    persona.Apellido =
+                        apellido!;
+
+                    persona.FechaModificacion =
+                        DateTime.UtcNow;
+
+
+                    usuarioModeloIA.Cargo =
+                        cargo
+                        ?? usuarioModeloIA.Cargo;
+
+                    usuarioModeloIA.Observacion =
+                        observacion
+                        ?? usuarioModeloIA.Observacion;
+
+
+                    if (string.IsNullOrWhiteSpace(
+                            usuarioModeloIA.ExternalId))
+                    {
+                        usuarioModeloIA.ExternalId =
+                            $"person:{persona.Id}";
+                    }
+
+
+                    usuarioModeloIA.FechaModificacion =
+                        DateTime.UtcNow;
+
+                    await db.SaveChangesAsync(ct);
+                }
+                else
+                {
+                    // ------------------------------------------------
+                    // 3. Buscar Persona por cédula.
+                    // ------------------------------------------------
+
+                    persona =
+                        await db.Personas
+                            .FirstOrDefaultAsync(
+                                p =>
+                                    p.Cedula ==
+                                    cedula,
+                                ct);
+
+
+                    if (
+                        persona is not null
+                        &&
+                        persona.IdUsuariosModeloIA.HasValue)
+                    {
+                        return Results.Conflict(
+                            new
+                            {
+                                title =
+                                    "La persona ya tiene una identidad biométrica",
+
+                                personaId =
+                                    persona.Id,
+
+                                usuarioModeloIAId =
+                                    persona.IdUsuariosModeloIA
+                            });
+                    }
+
+
+                    await using var transaction =
+                        await db.Database
+                            .BeginTransactionAsync(ct);
+
+                    try
+                    {
+                        var now =
+                            DateTime.UtcNow;
+
+
+                        usuarioModeloIA =
+                            new UsuariosModeloIA
+                            {
+                                BiometricUserKey =
+                                    userKey,
+
+                                ExternalId =
+                                    null,
+
+                                Cargo =
+                                    cargo
+                                    ?? "Sin especificar",
+
+                                Observacion =
+                                    observacion
+                                    ?? "Enrollment creado automáticamente desde TeleAccess",
+
+                                FotoUrl =
+                                    string.Empty,
+
+                                FechaCreacion =
+                                    now,
+
+                                FechaModificacion =
+                                    now
+                            };
+
+
+                        db.UsuariosModeloIA.Add(
+                            usuarioModeloIA);
+
+                        await db.SaveChangesAsync(ct);
+
+                        createdUsuarioModeloIA =
+                            true;
+
+
+                        if (persona is null)
+                        {
+                            persona =
+                                new Persona
+                                {
+                                    Nombre =
+                                        nombre!,
+
+                                    Apellido =
+                                        apellido!,
+
+                                    Cedula =
+                                        cedula!,
+
+                                    FechaCreacion =
+                                        now,
+
+                                    FechaModificacion =
+                                        now,
+
+                                    IdUsuariosSistema =
+                                        null,
+
+                                    IdUsuariosModeloIA =
+                                        usuarioModeloIA.Id
+                                };
+
+
+                            db.Personas.Add(
+                                persona);
+
+                            await db.SaveChangesAsync(ct);
+
+                            createdPersona =
+                                true;
+                        }
+                        else
+                        {
+                            persona.Nombre =
+                                nombre!;
+
+                            persona.Apellido =
+                                apellido!;
+
+                            persona.IdUsuariosModeloIA =
+                                usuarioModeloIA.Id;
+
+                            persona.FechaModificacion =
+                                now;
+
+                            attachedExistingPersona =
+                                true;
+
+                            await db.SaveChangesAsync(ct);
+                        }
+
+
+                        usuarioModeloIA.ExternalId =
+                            $"person:{persona.Id}";
+
+                        usuarioModeloIA.FechaModificacion =
+                            DateTime.UtcNow;
+
+                        await db.SaveChangesAsync(ct);
+
+                        await transaction.CommitAsync(ct);
+                    }
+                    catch
+                    {
+                        await transaction.RollbackAsync(ct);
+
+                        throw;
+                    }
+                }
+
+
+                if (
+                    persona is null
+                    ||
+                    usuarioModeloIA is null
+                    ||
+                    string.IsNullOrWhiteSpace(
+                        usuarioModeloIA.ExternalId))
+                {
+                    return Results.Problem(
+                        title:
+                            "No fue posible preparar la identidad biométrica local",
+
+                        statusCode:
+                            StatusCodes.Status500InternalServerError);
+                }
+
+
+                // ------------------------------------------------
+                // 4. Solo AHORA se inicia FastAPI.
+                // ------------------------------------------------
+
+                var enrollmentRequest =
+                    new EnrollmentStartRequestDto
+                    {
+                        UserKey =
+                            userKey!,
+
+                        ExternalId =
+                            usuarioModeloIA.ExternalId,
+
+                        Overwrite =
+                            false
+                    };
+
+
+                var enrollment =
+                    await client.StartEnrollmentAsync(
+                        enrollmentRequest,
+                        ct);
+
+
+                if (
+                    enrollment is null
+                    ||
+                    enrollment.Active == false)
+                {
+                    /*
+                     * Compensación Saga:
+                     *
+                     * FastAPI no empezó.
+                     * Revertimos únicamente lo creado por ESTA
+                     * llamada.
+                     */
+                    try
+                    {
+                        await using var compensation =
+                            await db.Database
+                                .BeginTransactionAsync(ct);
+
+
+                        if (
+                            attachedExistingPersona
+                            &&
+                            !createdPersona)
+                        {
+                            persona.IdUsuariosModeloIA =
+                                null;
+
+                            persona.FechaModificacion =
+                                DateTime.UtcNow;
+                        }
+
+
+                        if (createdPersona)
+                        {
+                            db.Personas.Remove(
+                                persona);
+                        }
+
+
+                        if (createdUsuarioModeloIA)
+                        {
+                            db.UsuariosModeloIA.Remove(
+                                usuarioModeloIA);
+                        }
+
+
+                        await db.SaveChangesAsync(ct);
+
+                        await compensation.CommitAsync(ct);
+                    }
+                    catch
+                    {
+                        /*
+                         * No ocultamos el fallo original de FastAPI.
+                         * Las restricciones FK siguen protegiendo la
+                         * integridad.
+                         */
+                    }
+
+
+                    return Results.Problem(
+                        title:
+                            "No fue posible iniciar el enrollment biométrico",
+
+                        detail:
+                            enrollment?.Message
+                            ?? "FastAPI no inició una sesión activa.",
+
+                        statusCode:
+                            StatusCodes.Status502BadGateway);
+                }
+
+
+                return Results.Ok(
+                    enrollment);
+            })
+            .WithName(
+                "StartLinkedBiometricEnrollment")
+            .WithSummary(
+                "Prepara automáticamente Persona + identidad IA e inicia el enrollment facial")
+            .ProducesValidationProblem()
+            .ProducesProblem(
+                StatusCodes.Status409Conflict)
+            .ProducesProblem(
+                StatusCodes.Status502BadGateway);
+
 
         // ========================================================
         // ENROLLMENT
@@ -623,6 +1229,7 @@ public static class BiometricEndpoints
             .WithSummary(
                 "Inicia enrolamiento de un usuario");
 
+
         group.MapGet(
             "/enrollment/status",
             async (
@@ -641,6 +1248,7 @@ public static class BiometricEndpoints
                     : Results.Ok(status);
             })
             .WithName("GetBiometricEnrollmentStatus");
+
 
         group.MapPost(
             "/enrollment/capture",
@@ -665,6 +1273,7 @@ public static class BiometricEndpoints
             })
             .WithName("CaptureBiometricEnrollment");
 
+
         group.MapPost(
             "/enrollment/next",
             async (
@@ -687,6 +1296,7 @@ public static class BiometricEndpoints
                             StatusCodes.Status502BadGateway);
             })
             .WithName("NextBiometricEnrollment");
+
 
         group.MapPost(
             "/enrollment/previous",
@@ -711,6 +1321,7 @@ public static class BiometricEndpoints
             })
             .WithName("PreviousBiometricEnrollment");
 
+
         group.MapPost(
             "/enrollment/finish",
             async (
@@ -729,6 +1340,172 @@ public static class BiometricEndpoints
                     : Results.Ok(result);
             })
             .WithName("FinishBiometricEnrollment");
+
+
+
+        group.MapPost(
+            "/enrollment/cancel-linked/{userKey}",
+            async (
+                string userKey,
+                BiometricClient client,
+                AppDbContext db,
+                CancellationToken ct) =>
+            {
+                var normalizedUserKey =
+                    NormalizeUserKey(
+                        userKey);
+
+                if (normalizedUserKey is null)
+                {
+                    return Results.BadRequest();
+                }
+
+
+                /*
+                 * Primero se cancela FastAPI.
+                 *
+                 * Si esto falla, NO tocamos SQLite.
+                 */
+                var cancelled =
+                    await client.CancelEnrollmentAsync(
+                        ct);
+
+                if (!cancelled)
+                {
+                    return Results.Problem(
+                        title:
+                            "No fue posible cancelar el enrollment biométrico",
+
+                        statusCode:
+                            StatusCodes.Status502BadGateway);
+                }
+
+
+                /*
+                 * Protección contra carrera:
+                 *
+                 * si el usuario ya fue finalizado en FastAPI,
+                 * NO eliminamos el vínculo local.
+                 */
+                var finalizedFastApiUser =
+                    await client.GetUserAsync(
+                        normalizedUserKey,
+                        ct);
+
+                if (finalizedFastApiUser is not null)
+                {
+                    return Results.Conflict(
+                        new
+                        {
+                            title =
+                                "El usuario ya está finalizado",
+
+                            detail =
+                                "FastAPI ya contiene esta identidad. " +
+                                "No se eliminó su vínculo local.",
+
+                            userKey =
+                                normalizedUserKey
+                        });
+                }
+
+
+                var usuarioModeloIA =
+                    await db.UsuariosModeloIA
+                        .FirstOrDefaultAsync(
+                            u =>
+                                u.BiometricUserKey ==
+                                normalizedUserKey,
+                            ct);
+
+
+                if (usuarioModeloIA is null)
+                {
+                    return Results.Ok(
+                        new
+                        {
+                            success =
+                                true,
+
+                            cleaned =
+                                false,
+
+                            userKey =
+                                normalizedUserKey
+                        });
+                }
+
+
+                var persona =
+                    await db.Personas
+                        .FirstOrDefaultAsync(
+                            p =>
+                                p.IdUsuariosModeloIA ==
+                                usuarioModeloIA.Id,
+                            ct);
+
+
+                await using var transaction =
+                    await db.Database
+                        .BeginTransactionAsync(ct);
+
+                try
+                {
+                    /*
+                     * Conservamos Persona.
+                     *
+                     * Puede pertenecer también al dominio de
+                     * usuarios del sistema y además permite
+                     * reintentar el enrollment usando la misma
+                     * cédula.
+                     */
+                    if (persona is not null)
+                    {
+                        persona.IdUsuariosModeloIA =
+                            null;
+
+                        persona.FechaModificacion =
+                            DateTime.UtcNow;
+                    }
+
+
+                    db.UsuariosModeloIA.Remove(
+                        usuarioModeloIA);
+
+
+                    await db.SaveChangesAsync(ct);
+
+                    await transaction.CommitAsync(ct);
+                }
+                catch
+                {
+                    await transaction.RollbackAsync(ct);
+
+                    throw;
+                }
+
+
+                return Results.Ok(
+                    new
+                    {
+                        success =
+                            true,
+
+                        cleaned =
+                            true,
+
+                        userKey =
+                            normalizedUserKey,
+
+                        personaPreservada =
+                            persona?.Id
+                    });
+            })
+            .WithName(
+                "CancelLinkedBiometricEnrollment")
+            .WithSummary(
+                "Cancela el enrollment y revierte automáticamente la identidad biométrica local pendiente");
+
 
         group.MapPost(
             "/enrollment/cancel",
@@ -752,6 +1529,7 @@ public static class BiometricEndpoints
                             StatusCodes.Status502BadGateway);
             })
             .WithName("CancelBiometricEnrollment");
+
 
         // ========================================================
         // CAMERA JPEG PROXY
@@ -789,41 +1567,91 @@ public static class BiometricEndpoints
             .ProducesProblem(
                 StatusCodes.Status503ServiceUnavailable);
 
+
         return app;
     }
+
+
+    // ============================================================
+    // NORMALIZATION HELPERS
+    // ============================================================
 
     private static string? NormalizeUserKey(
         string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
+        {
             return null;
+        }
 
-        var normalized = value.Trim();
+        var normalized =
+            value.Trim();
 
         if (normalized.Length > 128)
+        {
             return null;
+        }
 
         return normalized;
     }
+
 
     private static string? NormalizeText(
         string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
+        {
             return null;
+        }
 
         return value.Trim();
     }
+
+
+    private static string? NormalizeCedula(
+        string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var normalized =
+            value.Trim();
+
+        /*
+         * Aceptamos entre 6 y 20 dígitos.
+         *
+         * La validación es deliberadamente textual:
+         * una cédula no se convierte a int ni long.
+         */
+        if (normalized.Length < 6 ||
+            normalized.Length > 20)
+        {
+            return null;
+        }
+
+        if (!normalized.All(char.IsDigit))
+        {
+            return null;
+        }
+
+        return normalized;
+    }
+
 
     private static string? NormalizeOptionalText(
         string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
+        {
             return null;
+        }
 
         return value.Trim();
     }
 }
+
 
 // ============================================================
 // RESPUESTAS DEL BACKEND HACIA BLAZOR
@@ -832,6 +1660,7 @@ public static class BiometricEndpoints
 public sealed record RecognitionApiResponse(
     bool Available,
     RecognitionResultDto? Recognition);
+
 
 public sealed record AccessApiResponse(
     bool Available,

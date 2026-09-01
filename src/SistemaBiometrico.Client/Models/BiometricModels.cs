@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Application.Models;
 
+
 // ============================================================
 // HEALTH
 // ============================================================
@@ -95,6 +96,7 @@ public sealed class RecognitionApiResponseDto
     public RecognitionResultDto? Recognition { get; set; }
 }
 
+
 public sealed class RecognitionResultDto
 {
     [JsonPropertyName("timestamp")]
@@ -113,7 +115,7 @@ public sealed class RecognitionResultDto
     public double Confidence { get; set; }
 
     [JsonPropertyName("distance")]
-    public double Distance { get; set; }
+    public double? Distance { get; set; }
 
     [JsonPropertyName("candidate_distance")]
     public double? CandidateDistance { get; set; }
@@ -153,6 +155,7 @@ public sealed class AccessApiResponseDto
     [JsonPropertyName("access")]
     public AccessDecisionDto? Access { get; set; }
 }
+
 
 public sealed class AccessDecisionDto
 {
@@ -198,6 +201,7 @@ public sealed class BiometricUsersResponseDto
     public List<BiometricUserDto> Users { get; set; } = [];
 }
 
+
 public sealed class BiometricUserDto
 {
     [JsonPropertyName("user_key")]
@@ -239,13 +243,85 @@ public sealed class BiometricUserDto
 
 
 // ============================================================
+// ADOPT / LINK WITH .NET DOMAIN
+// ============================================================
+
+public sealed class AdoptBiometricUserRequestDto
+{
+    [JsonPropertyName("userKey")]
+    public string UserKey { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("nombre")]
+    public string Nombre { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("apellido")]
+    public string Apellido { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("cedula")]
+    public string Cedula { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("cargo")]
+    public string? Cargo { get; set; }
+
+    [JsonPropertyName("observacion")]
+    public string? Observacion { get; set; }
+}
+
+
+public sealed class AdoptBiometricUserResponseDto
+{
+    [JsonPropertyName("personaId")]
+    public int PersonaId { get; set; }
+
+    [JsonPropertyName("usuarioModeloIAId")]
+    public int UsuarioModeloIAId { get; set; }
+
+    [JsonPropertyName("biometricUserKey")]
+    public string BiometricUserKey { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("externalId")]
+    public string? ExternalId { get; set; }
+
+    [JsonPropertyName("nombre")]
+    public string Nombre { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("apellido")]
+    public string Apellido { get; set; } =
+        string.Empty;
+
+    [JsonPropertyName("cedula")]
+    public string Cedula { get; set; } =
+        string.Empty;
+}
+
+
+public sealed class AdoptBiometricUserOperationResult
+{
+    public bool Success { get; set; }
+
+    public int StatusCode { get; set; }
+
+    public AdoptBiometricUserResponseDto? Data { get; set; }
+
+    public string? ErrorMessage { get; set; }
+}
+
+
+// ============================================================
 // ENROLLMENT
 // ============================================================
 
 public sealed class EnrollmentStartRequestDto
 {
     [JsonPropertyName("user_key")]
-    public string UserKey { get; set; } = string.Empty;
+    public string UserKey { get; set; } =
+        string.Empty;
 
     [JsonPropertyName("external_id")]
     public string? ExternalId { get; set; }
@@ -253,6 +329,7 @@ public sealed class EnrollmentStartRequestDto
     [JsonPropertyName("overwrite")]
     public bool Overwrite { get; set; }
 }
+
 
 public class EnrollmentSessionDto
 {
@@ -296,7 +373,8 @@ public class EnrollmentSessionDto
     public int? MinimumSamples { get; set; }
 
     [JsonPropertyName("step_counts")]
-    public Dictionary<string, int> StepCounts { get; set; } = [];
+    public Dictionary<string, int> StepCounts { get; set; } =
+        [];
 
     [JsonPropertyName("status")]
     public string? Status { get; set; }
@@ -308,17 +386,23 @@ public class EnrollmentSessionDto
     public Dictionary<string, JsonElement>? AdditionalData { get; set; }
 }
 
-public sealed class EnrollmentStatusDto : EnrollmentSessionDto
+
+public sealed class EnrollmentStatusDto :
+    EnrollmentSessionDto
 {
 }
 
-public sealed class EnrollmentStartResponseDto : EnrollmentSessionDto
+
+public sealed class EnrollmentStartResponseDto :
+    EnrollmentSessionDto
 {
     [JsonPropertyName("success")]
     public bool? Success { get; set; }
 }
 
-public sealed class EnrollmentFinishResponseDto : EnrollmentSessionDto
+
+public sealed class EnrollmentFinishResponseDto :
+    EnrollmentSessionDto
 {
     [JsonPropertyName("success")]
     public bool? Success { get; set; }
