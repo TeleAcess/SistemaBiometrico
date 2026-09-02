@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+    <meta name="color-scheme" content="light only">
+    <style>
+        html, body {
+            background: #ffffff;
+        }
+    </style>
+    <title>TeleAccess</title>
+    <base href="/" />
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;700;800&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <link rel="stylesheet" href="css/style.css">
+    <link rel="icon" href="images/logo.png" />
+    <style>
+         /* Boilerplate estándar de Blazor para errores no controlados del framework.
+        No forma parte del diseño original: permanece oculto salvo que ocurra
+        un error de la plataforma. */
+         #blazor-error-ui {
+             background: #DC2626;
+             color: #fff;
+             display: none;
+             left: 0;
+             bottom: 0;
+             position: fixed;
+             width: 100%;
+             box-sizing: border-box;
+             padding: 10px 16px;
+             font-family: 'Inter', sans-serif;
+             font-size: 13px;
+             z-index: 9999;
+         }
+
+             #blazor-error-ui .dismiss {
+                 cursor: pointer;
+                 position: absolute;
+                 right: 0.75rem;
+                 top: 0.5rem;
+             }
+
+             #blazor-error-ui .reload {
+                 color: #fff;
+                 text-decoration: underline;
+                 margin-left: 8px;
+             }
+    </style>
+    <script type="importmap"></script>
+</head>
+<body>
+    <div id="app">
+        <div class="login-page">
+            <div class="login-card" style="text-align:center;">
+                <p style="color:var(--color-text-muted);">Cargando TeleAccess…</p>
+            </div>
+        </div>
+    </div>
+
+    <div id="blazor-error-ui">
+        Ha ocurrido un error inesperado.
+        <a href="" class="reload">Recargar</a>
+        <a class="dismiss">🗙</a>
+    </div>
+
+    <script src="vendor/chartjs/chart.umd.min.js"></script>
+
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js"></script>
+    <script src="js/interop.js"></script>
+</body>
+</html>

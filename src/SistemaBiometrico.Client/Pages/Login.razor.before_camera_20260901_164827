@@ -1,0 +1,106 @@
+﻿@page "/"
+@page "/login"
+@layout EmptyLayout
+@inject NavigationManager Nav
+@inject AuthService Session
+
+<PageTitle>TeleAccess — Iniciar sesión</PageTitle>
+
+<div class="login-page">
+    <div class="login-card">
+        <div class="login-logo">
+            <div class="logo-mark logo-mark-img"><img src="images/logo.png" alt="TeleAccess"></div>
+            <div class="brand-name">Tele<span>Access</span></div>
+        </div>
+        <p class="login-subtitle">Sistema Inteligente de Control de Acceso por Reconocimiento Facial</p>
+
+        <h2 class="login-title">Iniciar sesión</h2>
+
+        @if (!string.IsNullOrEmpty(mensajeError))
+        {
+            <div class="error-banner">@mensajeError</div>
+        }
+        @if (!string.IsNullOrEmpty(mensajeExito))
+        {
+            <div class="success-banner">@mensajeExito</div>
+        }
+
+        <form @onsubmit="Ingresar" @onsubmit:preventDefault="true">
+            <div class="form-group">
+                <label class="form-label">Usuario</label>
+                <input type="text" name="correo" class="form-input" placeholder="admin@teleaccess.local" @bind="correo" @bind:event="oninput" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label">Contraseña</label>
+                <div class="input-wrap">
+                    <input type="@(mostrarPassword ? "text" : "password")" name="password" id="passwordField" class="form-input" placeholder="••••••••" @bind="password" @bind:event="oninput" required>
+                    <button type="button" class="toggle-password" id="togglePassword" @onclick="TogglePassword">
+                        <i class="fa-solid @(mostrarPassword ? "fa-eye-slash" : "fa-eye")"></i>
+                    </button>
+                </div>
+            </div>
+
+          @*   <div class="form-row-between">
+                <label class="checkbox-wrap">
+                    <input type="checkbox" name="recordar" @bind="recordar">
+                    Recordar usuario
+                </label>
+                <a href="#" style="color: var(--color-primary); font-weight:600;">¿Olvidó su contraseña?</a>
+            </div> *@
+
+            <button type="submit" class="btn btn-primary"><i class="fa-solid fa-right-to-bracket"></i> Ingresar</button>
+        </form>
+    </div>
+</div>
+
+@code {
+    private string correo = "";
+    private string password = "";
+    private bool recordar = false;
+    private bool mostrarPassword = false;
+    private string? mensajeError;
+    private string? mensajeExito;
+
+    protected override void OnInitialized()
+    {
+        if (Session.IsAuthenticated)
+        {
+            Nav.NavigateTo("dashboard");
+        }
+    }
+
+    private void TogglePassword() => mostrarPassword = !mostrarPassword;
+
+    private async void Ingresar()
+    {
+        mensajeError = null;
+        mensajeExito = null;
+        //---Validaciones básicas en el frontend---
+        if (string.IsNullOrWhiteSpace(correo) || string.IsNullOrWhiteSpace(password))
+        {
+            mensajeError = "Por favor, ingrese usuario y contraseña.";
+            return;
+        }
+        //---El backend espera usuario, y desde aquí lo mapeamos---
+        var dto = new Application.Models.LoginDto
+        {
+            Usuario = correo.Trim(),
+            Password = password
+        };
+        var resultado = await Session.LoginAsync(dto);
+
+        if (resultado?.Exitoso == true)
+        {
+            mensajeExito = resultado.Mensaje;
+            Nav.NavigateTo("dashboard");
+        }
+        else
+        {
+            mensajeError = resultado?.Mensaje ?? "Error desconocido al iniciar sesión.";
+            //---Limpiamos el password por seguridad tras fallo---
+            password = string.Empty;
+        }
+        
+    }
+}

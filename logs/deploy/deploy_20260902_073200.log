@@ -1,0 +1,196 @@
+
+============================================================
+TELEACCESS - DEPLOY 20260902_073200
+============================================================
+Proyecto:
+  /home/telematica6a/Proyectos/SistemaBiometrico
+
+Log:
+  /home/telematica6a/Proyectos/SistemaBiometrico/logs/deploy/deploy_20260902_073200.log
+
+============================================================
+1. VALIDANDO PRIVILEGIOS
+============================================================
+OK: sudo disponible.
+
+============================================================
+2. VALIDANDO DOTNET
+============================================================
+10.0.400
+
+============================================================
+3. DETECTANDO PROYECTOS
+============================================================
+API:
+  /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Api/SistemaBiometrico.Api.csproj
+
+CLIENT:
+  /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj
+
+============================================================
+4. VALIDANDO CONFIGURACION BLAZOR
+============================================================
+OK: configuración Blazor .NET 10.
+
+============================================================
+5. PREPARANDO STAGING
+============================================================
+Staging:
+  /home/telematica6a/Proyectos/SistemaBiometrico/publish/.deploy-20260902_073200
+
+============================================================
+6. BUILD API RELEASE
+============================================================
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+  SistemaBiometrico.Api -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Api/bin/Release/net10.0/SistemaBiometrico.Api.dll
+
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+
+Tiempo transcurrido 00:00:04.83
+
+============================================================
+7. BUILD CLIENT RELEASE
+============================================================
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+  Application -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/bin/Release/net10.0/Application.dll
+  Application (Blazor output) -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/bin/Release/net10.0/wwwroot
+
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+
+Tiempo transcurrido 00:00:07.92
+
+============================================================
+8. PUBLISH API
+============================================================
+  SistemaBiometrico.Api -> /home/telematica6a/Proyectos/SistemaBiometrico/publish/.deploy-20260902_073200/api/
+
+============================================================
+9. PUBLISH CLIENT
+============================================================
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+  Application -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/bin/Release/net10.0/Application.dll
+  Application (Blazor output) -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/bin/Release/net10.0/wwwroot
+  Al optimizar el tamaño de los ensamblados, es posible que cambie el comportamiento de la aplicación. Asegúrese de probarla después de su publicación. Visite https://aka.ms/dotnet-illink
+  Publishing without optimizations. Although it's optional for Blazor, we strongly recommend using `wasm-tools` workload! You can install it by running `dotnet workload install wasm-tools` from the command line.
+  Application -> /home/telematica6a/Proyectos/SistemaBiometrico/publish/.deploy-20260902_073200/client/
+
+============================================================
+10. VALIDANDO ARTEFACTOS API
+============================================================
+OK:
+-rw-rw-r-- 1 telematica6a telematica6a 295K sep  1 16:08 /home/telematica6a/Proyectos/SistemaBiometrico/publish/.deploy-20260902_073200/api/SistemaBiometrico.Api.dll
+
+============================================================
+11. VALIDANDO ARTEFACTOS BLAZOR
+============================================================
+OK: ApiBaseUrl=api/
+OK: fingerprint Blazor:
+    _framework/blazor.webassembly.w3qd1tpl0e.js
+
+============================================================
+12. VALIDANDO MODO OFFLINE
+============================================================
+OK: index.html no depende de recursos HTTP externos.
+
+============================================================
+13. VALIDANDO NGINX
+============================================================
+nginx: the configuration file /etc/nginx/nginx.conf syntax is ok
+nginx: configuration file /etc/nginx/nginx.conf test is successful
+OK: configuración nginx válida.
+
+============================================================
+14. ESTADO ACTUAL
+============================================================
+Biométrico: active
+API:       active
+nginx:     active
+
+============================================================
+15. PREPARANDO ROLLBACK
+============================================================
+
+============================================================
+16. DETENIENDO API
+============================================================
+OK: API detenida.
+
+============================================================
+17. ACTIVANDO NUEVA API
+============================================================
+OK: nueva API instalada.
+
+============================================================
+18. ACTIVANDO NUEVO CLIENT
+============================================================
+OK: nuevo frontend publicado.
+
+============================================================
+19. DESPLEGANDO NGINX WEBROOT
+============================================================
+OK: /var/www/teleaccess actualizado.
+
+============================================================
+20. INICIANDO SERVICIOS
+============================================================
+Servicios iniciados.
+
+============================================================
+21. HEALTH CHECK FASTAPI
+============================================================
+Esperando FastAPI biométrico...
+OK: FastAPI biométrico responde.
+
+============================================================
+22. HEALTH CHECK API DIRECTA
+============================================================
+Esperando ASP.NET Core API...
+OK: ASP.NET Core API responde.
+
+============================================================
+23. HEALTH CHECK PRODUCCION NGINX
+============================================================
+Esperando TeleAccess vía nginx...
+OK: TeleAccess vía nginx responde.
+
+============================================================
+24. VALIDANDO RESPUESTA PRODUCTION
+============================================================
+OK: status=healthy
+OK: environment=Production
+
+============================================================
+25. VALIDANDO BLAZOR DESDE NGINX
+============================================================
+Script:
+  _framework/blazor.webassembly.w3qd1tpl0e.js
+Content-Type: application/javascript
+
+============================================================
+26. LIMPIEZA
+============================================================
+
+============================================================
+DEPLOY COMPLETADO CORRECTAMENTE
+============================================================
+
+TeleAccess:
+  http://127.0.0.1:8080
+
+Servicios:
+  FastAPI  : 127.0.0.1:8100
+  API .NET : 127.0.0.1:5109
+  nginx    : 127.0.0.1:8080
+
+Log:
+  /home/telematica6a/Proyectos/SistemaBiometrico/logs/deploy/deploy_20260902_073200.log
+
+RESULTADO: PRODUCCION ACTUALIZADA
+
