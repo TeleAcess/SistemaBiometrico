@@ -8,6 +8,7 @@
 
 <PageTitle>TeleAccess — Dashboard</PageTitle>
 
+
 <div class="stat-grid">
 
     <div class="stat-card">
@@ -163,6 +164,166 @@
         </div>
 
 
+        @*
+            ========================================================
+            FILTROS DEL HISTORIAL
+            ========================================================
+        *@
+
+        <div class="history-filters">
+
+            <div class="history-filter-field">
+
+                <label
+                    class="history-filter-label"
+                    for="historyUserFilter">
+                    Usuario biométrico
+                </label>
+
+                <select
+                    id="historyUserFilter"
+                    class="history-filter-control"
+                    @bind="usuarioFiltroSeleccionado">
+
+                    <option value="">
+                        Todos los usuarios
+                    </option>
+
+                    @foreach (var usuario in usuariosHistorial)
+                    {
+                        <option value="@usuario.UsuarioModeloIAId">
+                            @usuario.Nombre
+                        </option>
+                    }
+
+                </select>
+
+            </div>
+
+
+            <div class="history-filter-field">
+
+                <label
+                    class="history-filter-label"
+                    for="historyDateMode">
+                    Fechas
+                </label>
+
+                <select
+                    id="historyDateMode"
+                    class="history-filter-control"
+                    @bind="modoFechaSeleccionado">
+
+                    <option value="all">
+                        Todas las fechas
+                    </option>
+
+                    <option value="range">
+                        Rango de fechas
+                    </option>
+
+                </select>
+
+            </div>
+
+
+            @if (modoFechaSeleccionado == "range")
+            {
+                <div class="history-filter-field">
+
+                    <label
+                        class="history-filter-label"
+                        for="historyDateFrom">
+                        Desde
+                    </label>
+
+                    <input
+                        id="historyDateFrom"
+                        type="date"
+                        class="history-filter-control"
+                        @bind="fechaDesdeSeleccionada" />
+
+                </div>
+
+
+                <div class="history-filter-field">
+
+                    <label
+                        class="history-filter-label"
+                        for="historyDateTo">
+                        Hasta
+                    </label>
+
+                    <input
+                        id="historyDateTo"
+                        type="date"
+                        class="history-filter-control"
+                        @bind="fechaHastaSeleccionada" />
+
+                </div>
+            }
+
+
+            <div class="history-filter-actions">
+
+                <button
+                    type="button"
+                    class="history-filter-button history-filter-button-primary"
+                    disabled="@cargandoHistorial"
+                    @onclick="AplicarFiltrosAsync">
+
+                    <i class="fa-solid fa-magnifying-glass"></i>
+
+                    Buscar
+
+                </button>
+
+
+                <button
+                    type="button"
+                    class="history-filter-button history-filter-button-secondary"
+                    disabled="@cargandoHistorial"
+                    @onclick="LimpiarFiltrosAsync">
+
+                    <i class="fa-solid fa-rotate-left"></i>
+
+                    Limpiar
+
+                </button>
+
+            </div>
+
+        </div>
+
+
+        @if (!string.IsNullOrWhiteSpace(errorFiltro))
+        {
+            <div class="history-filter-error">
+
+                <i class="fa-solid fa-triangle-exclamation"></i>
+
+                @errorFiltro
+
+            </div>
+        }
+
+
+        <div class="history-results-info">
+
+            <div>
+                @GetResumenHistorial()
+            </div>
+
+            @if (totalHistorial > 0)
+            {
+                <div>
+                    Página @paginaActual de @totalPaginas
+                </div>
+            }
+
+        </div>
+
+
         <div style="overflow-x:auto;">
 
             <table class="data-table">
@@ -181,7 +342,21 @@
 
                 <tbody>
 
-                    @if (historial.Count > 0)
+                    @if (cargandoHistorial && historial.Count == 0)
+                    {
+                        <tr>
+
+                            <td
+                                colspan="6"
+                                style="text-align:center; color:var(--color-text-muted);">
+
+                                Cargando historial...
+
+                            </td>
+
+                        </tr>
+                    }
+                    else if (historial.Count > 0)
                     {
                         @foreach (var h in historial)
                         {
@@ -234,7 +409,7 @@
                                 colspan="6"
                                 style="text-align:center; color:var(--color-text-muted);">
 
-                                Aún no hay registros de reconocimiento.
+                                No existen registros que coincidan con los filtros seleccionados.
 
                             </td>
 
@@ -247,12 +422,64 @@
 
         </div>
 
+
+        <div class="history-pagination">
+
+            <button
+                type="button"
+                class="history-page-button"
+                disabled="@(cargandoHistorial || paginaActual <= 1)"
+                @onclick="PaginaAnteriorAsync">
+
+                <i class="fa-solid fa-chevron-left"></i>
+
+                Anterior
+
+            </button>
+
+
+            <span class="history-page-status">
+
+                @if (totalHistorial > 0)
+                {
+                    <text>
+                        Página @paginaActual de @totalPaginas
+                    </text>
+                }
+                else
+                {
+                    <text>
+                        Sin resultados
+                    </text>
+                }
+
+            </span>
+
+
+            <button
+                type="button"
+                class="history-page-button"
+                disabled="@(cargandoHistorial || totalPaginas <= 0 || paginaActual >= totalPaginas)"
+                @onclick="PaginaSiguienteAsync">
+
+                Siguiente
+
+                <i class="fa-solid fa-chevron-right"></i>
+
+            </button>
+
+        </div>
+
     </div>
 }
 
 
 @code
 {
+    // ============================================================
+    // DASHBOARD GENERAL
+    // ============================================================
+
     private Models.EstadisticasDto stats =
         new();
 
@@ -267,6 +494,98 @@
 
     private bool jsReady;
 
+
+    // ============================================================
+    // FILTROS DEL HISTORIAL - OPCIONES
+    // ============================================================
+
+    private List<Models.HistorialUsuarioFiltroDto> usuariosHistorial =
+        new();
+
+
+    /*
+     * Valor seleccionado actualmente.
+     *
+     * Vacío:
+     *     todos los usuarios.
+     */
+
+    private string usuarioFiltroSeleccionado =
+        string.Empty;
+
+
+    /*
+     * all:
+     *     todas las fechas.
+     *
+     * range:
+     *     rango personalizado.
+     */
+
+    private string modoFechaSeleccionado =
+        "all";
+
+
+    /*
+     * CORRECCION:
+     *
+     * Los input HTML type="date" de Blazor trabajan con
+     * DateTime/DateTime?.
+     *
+     * No usamos string porque el binder de Razor genera
+     * conversión tipada para controles de fecha.
+     */
+
+    private DateTime? fechaDesdeSeleccionada;
+
+
+    private DateTime? fechaHastaSeleccionada;
+
+
+    // ============================================================
+    // FILTROS REALMENTE APLICADOS
+    // ============================================================
+
+    private int? usuarioFiltroAplicado;
+
+
+    private DateOnly? fechaDesdeAplicada;
+
+
+    private DateOnly? fechaHastaAplicada;
+
+
+    // ============================================================
+    // PAGINACION
+    // ============================================================
+
+    private int paginaActual =
+        1;
+
+
+    private const int PageSize =
+        50;
+
+
+    private int totalHistorial;
+
+
+    private int totalPaginas;
+
+
+    // ============================================================
+    // ESTADO DEL HISTORIAL
+    // ============================================================
+
+    private bool cargandoHistorial;
+
+
+    private string? errorFiltro;
+
+
+    // ============================================================
+    // AUTO REFRESH
+    // ============================================================
 
     private CancellationTokenSource? refreshCts;
 
@@ -285,6 +604,13 @@
             "Resumen general del sistema de reconocimiento facial",
             "dashboard"
         );
+
+
+        if (Session.IsAdmin)
+        {
+            await CargarUsuariosHistorialAsync();
+        }
+
 
         await RefreshDataAsync();
     }
@@ -305,6 +631,7 @@
             {
                 jsReady =
                     true;
+
 
                 await RenderizarGrafico(
                     rangoActual
@@ -416,26 +743,44 @@
                 );
 
 
-            var historyTask =
-                Data.GetHistorialAsync(
-                    ct
+            if (Session.IsAdmin)
+            {
+                var historyTask =
+                    Data.GetHistorialFiltradoAsync(
+                        usuarioFiltroAplicado,
+                        fechaDesdeAplicada,
+                        fechaHastaAplicada,
+                        paginaActual,
+                        PageSize,
+                        ct
+                    );
+
+
+                await Task.WhenAll(
+                    statsTask,
+                    historyTask
                 );
 
 
-            await Task.WhenAll(
-                statsTask,
-                historyTask
-            );
+                stats =
+                    await statsTask
+                    ?? new Models.EstadisticasDto();
 
 
-            stats =
-                await statsTask
-                ?? new Models.EstadisticasDto();
+                var historyResponse =
+                    await historyTask;
 
 
-            historial =
-                await historyTask
-                ?? new List<Models.HistorialItemDto>();
+                AplicarRespuestaHistorial(
+                    historyResponse
+                );
+            }
+            else
+            {
+                stats =
+                    await statsTask
+                    ?? new Models.EstadisticasDto();
+            }
         }
         catch (OperationCanceledException)
             when (ct.IsCancellationRequested)
@@ -448,6 +793,328 @@
                 $"[Dashboard] Error actualizando datos: {ex.Message}"
             );
         }
+    }
+
+
+    private async Task CargarUsuariosHistorialAsync(
+        CancellationToken ct = default)
+    {
+        try
+        {
+            usuariosHistorial =
+                await Data.GetUsuariosHistorialAsync(
+                    ct
+                )
+                ?? new List<Models.HistorialUsuarioFiltroDto>();
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            // Navegación fuera de la página.
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                $"[Dashboard] Error cargando usuarios del historial: {ex.Message}"
+            );
+
+
+            usuariosHistorial =
+                new List<Models.HistorialUsuarioFiltroDto>();
+        }
+    }
+
+
+    private void AplicarRespuestaHistorial(
+        Models.HistorialFiltroResponseDto response)
+    {
+        historial =
+            response.Items
+            ?? new List<Models.HistorialItemDto>();
+
+
+        totalHistorial =
+            Math.Max(
+                response.Total,
+                0
+            );
+
+
+        totalPaginas =
+            Math.Max(
+                response.TotalPages,
+                0
+            );
+
+
+        paginaActual =
+            Math.Max(
+                response.Page,
+                1
+            );
+    }
+
+
+    // ============================================================
+    // APLICAR FILTROS
+    // ============================================================
+
+    private async Task AplicarFiltrosAsync()
+    {
+        if (cargandoHistorial)
+        {
+            return;
+        }
+
+
+        errorFiltro =
+            null;
+
+
+        int? usuarioId =
+            null;
+
+
+        if (!string.IsNullOrWhiteSpace(
+            usuarioFiltroSeleccionado))
+        {
+            if (
+                !int.TryParse(
+                    usuarioFiltroSeleccionado,
+                    out var parsedUsuarioId)
+                ||
+                parsedUsuarioId <= 0)
+            {
+                errorFiltro =
+                    "El usuario biométrico seleccionado no es válido.";
+
+                return;
+            }
+
+
+            usuarioId =
+                parsedUsuarioId;
+        }
+
+
+        DateOnly? desde =
+            null;
+
+
+        DateOnly? hasta =
+            null;
+
+
+        if (modoFechaSeleccionado == "range")
+        {
+            if (!fechaDesdeSeleccionada.HasValue)
+            {
+                errorFiltro =
+                    "Debes seleccionar la fecha Desde.";
+
+                return;
+            }
+
+
+            if (!fechaHastaSeleccionada.HasValue)
+            {
+                errorFiltro =
+                    "Debes seleccionar la fecha Hasta.";
+
+                return;
+            }
+
+
+            desde =
+                DateOnly.FromDateTime(
+                    fechaDesdeSeleccionada.Value
+                );
+
+
+            hasta =
+                DateOnly.FromDateTime(
+                    fechaHastaSeleccionada.Value
+                );
+
+
+            if (desde.Value > hasta.Value)
+            {
+                errorFiltro =
+                    "La fecha Desde no puede ser posterior a la fecha Hasta.";
+
+                return;
+            }
+        }
+
+
+        usuarioFiltroAplicado =
+            usuarioId;
+
+
+        fechaDesdeAplicada =
+            desde;
+
+
+        fechaHastaAplicada =
+            hasta;
+
+
+        paginaActual =
+            1;
+
+
+        await CargarHistorialFiltradoAsync();
+    }
+
+
+    // ============================================================
+    // LIMPIAR FILTROS
+    // ============================================================
+
+    private async Task LimpiarFiltrosAsync()
+    {
+        if (cargandoHistorial)
+        {
+            return;
+        }
+
+
+        usuarioFiltroSeleccionado =
+            string.Empty;
+
+
+        modoFechaSeleccionado =
+            "all";
+
+
+        fechaDesdeSeleccionada =
+            null;
+
+
+        fechaHastaSeleccionada =
+            null;
+
+
+        usuarioFiltroAplicado =
+            null;
+
+
+        fechaDesdeAplicada =
+            null;
+
+
+        fechaHastaAplicada =
+            null;
+
+
+        paginaActual =
+            1;
+
+
+        errorFiltro =
+            null;
+
+
+        await CargarHistorialFiltradoAsync();
+    }
+
+
+    // ============================================================
+    // CARGAR HISTORIAL FILTRADO
+    // ============================================================
+
+    private async Task CargarHistorialFiltradoAsync(
+        CancellationToken ct = default)
+    {
+        if (cargandoHistorial)
+        {
+            return;
+        }
+
+
+        cargandoHistorial =
+            true;
+
+
+        try
+        {
+            var response =
+                await Data.GetHistorialFiltradoAsync(
+                    usuarioFiltroAplicado,
+                    fechaDesdeAplicada,
+                    fechaHastaAplicada,
+                    paginaActual,
+                    PageSize,
+                    ct
+                );
+
+
+            AplicarRespuestaHistorial(
+                response
+            );
+        }
+        catch (OperationCanceledException)
+            when (ct.IsCancellationRequested)
+        {
+            // Navegación fuera de la página.
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine(
+                $"[Dashboard] Error cargando historial filtrado: {ex.Message}"
+            );
+
+
+            errorFiltro =
+                "No fue posible cargar el historial.";
+        }
+        finally
+        {
+            cargandoHistorial =
+                false;
+        }
+    }
+
+
+    // ============================================================
+    // PAGINACION
+    // ============================================================
+
+    private async Task PaginaAnteriorAsync()
+    {
+        if (
+            cargandoHistorial
+            ||
+            paginaActual <= 1)
+        {
+            return;
+        }
+
+
+        paginaActual--;
+
+
+        await CargarHistorialFiltradoAsync();
+    }
+
+
+    private async Task PaginaSiguienteAsync()
+    {
+        if (
+            cargandoHistorial
+            ||
+            totalPaginas <= 0
+            ||
+            paginaActual >= totalPaginas)
+        {
+            return;
+        }
+
+
+        paginaActual++;
+
+
+        await CargarHistorialFiltradoAsync();
     }
 
 
@@ -525,6 +1192,34 @@
 
 
     // ============================================================
+    // RESUMEN HISTORIAL
+    // ============================================================
+
+    private string GetResumenHistorial()
+    {
+        if (totalHistorial <= 0)
+        {
+            return "0 registros encontrados";
+        }
+
+
+        var inicio =
+            ((paginaActual - 1) * PageSize) + 1;
+
+
+        var fin =
+            Math.Min(
+                paginaActual * PageSize,
+                totalHistorial
+            );
+
+
+        return
+            $"Mostrando {inicio}-{fin} de {totalHistorial} registros";
+    }
+
+
+    // ============================================================
     // PRESENTATION
     // ============================================================
 
@@ -551,18 +1246,6 @@
         }
 
 
-        /*
-         * El pipeline biométrico actual guarda confianza
-         * normalizada 0..1.
-         *
-         * Ejemplo:
-         *
-         * 0.794986 -> 79.5 %
-         *
-         * Dejamos además compatibilidad defensiva por si
-         * algún dato histórico ya estuviera almacenado
-         * directamente como porcentaje.
-         */
         var porcentaje =
             nivelConfianza <= 1.0
                 ? nivelConfianza * 100.0

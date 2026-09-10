@@ -10,99 +10,183 @@
            id="sidebar">
 
         <div class="sidebar-header">
+
             <div class="logo-mark logo-mark-img">
                 <img src="images/logo.png" alt="TeleAccess">
             </div>
 
             <div class="brand-text">
+
                 <div class="name">
                     Tele<span>Access</span>
                 </div>
+
                 <div class="tagline">
                     Control de Acceso Inteligente
                 </div>
+
             </div>
+
         </div>
+
 
         <nav class="sidebar-nav">
 
             @if (Session.IsAdmin)
             {
                 <a href="dashboard"
-                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-gauge-high"></i>
-                    <span>Dashboard</span>
+
+                    <span>
+                        Dashboard
+                    </span>
+
                 </a>
+
 
                 <a href="camera"
-                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-camera"></i>
-                    <span>Cámara</span>
+
+                    <span>
+                        Cámara
+                    </span>
+
                 </a>
+
 
                 <a href="security"
-                   class="nav-item @(Header.ActivePage == "security" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "security" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-shield-halved"></i>
-                    <span>Seguridad</span>
+
+                    <span>
+                        Seguridad
+                    </span>
+
                 </a>
+
 
                 <a href="biometric-users"
-                   class="nav-item @(Header.ActivePage == "biometric-users" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "biometric-users" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-users-viewfinder"></i>
-                    <span>Usuarios biométricos</span>
+
+                    <span>
+                        Usuarios biométricos
+                    </span>
+
                 </a>
+
 
                 <a href="reports"
-                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-file-lines"></i>
-                    <span>Reportes</span>
+
+                    <span>
+                        Reportes
+                    </span>
+
                 </a>
 
+
                 <a href="account"
-                   class="nav-item @(Header.ActivePage == "account" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "account" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-user-gear"></i>
-                    <span>Mi cuenta</span>
+
+                    <span>
+                        Mi cuenta
+                    </span>
+
                 </a>
             }
             else
             {
                 <a href="camera"
-                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "camera" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-camera"></i>
-                    <span>Cámara</span>
+
+                    <span>
+                        Cámara
+                    </span>
+
                 </a>
+
 
                 <a href="dashboard"
-                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "dashboard" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-gauge-high"></i>
-                    <span>Dashboard</span>
+
+                    <span>
+                        Dashboard
+                    </span>
+
                 </a>
+
 
                 <a href="reports"
-                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "reports" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-file-lines"></i>
-                    <span>Reportes</span>
+
+                    <span>
+                        Reportes
+                    </span>
+
                 </a>
 
+
                 <a href="profile"
-                   class="nav-item @(Header.ActivePage == "profile" ? "active" : "")">
+                   class="nav-item @(Header.ActivePage == "profile" ? "active" : "")"
+                   @onclick="ContraerSidebarTrasNavegar">
+
                     <i class="fa-solid fa-user"></i>
-                    <span>Mi perfil</span>
+
+                    <span>
+                        Mi perfil
+                    </span>
+
                 </a>
             }
 
         </nav>
 
+
         <div class="sidebar-footer">
+
             <a href="login"
                class="nav-item"
                @onclick="CerrarSesion"
                @onclick:preventDefault="true">
+
                 <i class="fa-solid fa-right-from-bracket"></i>
-                <span>Cerrar sesión</span>
+
+                <span>
+                    Cerrar sesión
+                </span>
+
             </a>
+
         </div>
+
     </aside>
+
 
     <div class="main-content">
 
@@ -112,11 +196,18 @@
 
                 <button class="sidebar-toggle"
                         id="sidebarToggle"
+                        type="button"
+                        title="Abrir o cerrar menú"
+                        aria-label="Abrir o cerrar menú"
                         @onclick="ToggleSidebar">
+
                     <i class="fa-solid fa-bars"></i>
+
                 </button>
 
+
                 <div>
+
                     <div class="page-title">
                         @Header.Title
                     </div>
@@ -124,139 +215,316 @@
                     <div class="page-subtitle">
                         @Header.Subtitle
                     </div>
+
                 </div>
 
             </div>
+
 
             <div class="topbar-right">
 
                 <span class="topbar-clock"
                       id="liveClock">
+
                     @relojTexto
+
                 </span>
+
 
                 <div style="position:relative;">
 
                     <button class="avatar-btn"
                             id="avatarBtn"
+                            type="button"
                             @onclick="ToggleDropdown"
                             @onclick:stopPropagation="true">
+
                         @Session.AvatarInitial
+
                     </button>
+
 
                     <div class="dropdown-menu @(dropdownOpen ? "active" : "")"
                          id="dropdownMenu">
 
                         @if (Session.IsAdmin)
                         {
-                            <a href="account">
+                            <a href="account"
+                               @onclick="CerrarDropdownYSidebar">
+
                                 <i class="fa-solid fa-user"></i>
+
                                 Mi cuenta
+
                             </a>
                         }
                         else
                         {
-                            <a href="profile">
+                            <a href="profile"
+                               @onclick="CerrarDropdownYSidebar">
+
                                 <i class="fa-solid fa-user"></i>
+
                                 Mi perfil
+
                             </a>
                         }
+
 
                         <a href="login"
                            class="danger"
                            @onclick="CerrarSesion"
                            @onclick:preventDefault="true">
+
                             <i class="fa-solid fa-right-from-bracket"></i>
+
                             Cerrar sesión
+
                         </a>
 
                     </div>
+
                 </div>
 
             </div>
+
         </div>
+
 
         <div class="page-body fade-in"
              @onclick="CerrarDropdownSiAbierto">
+
             @Body
+
         </div>
 
     </div>
+
 </div>
 
+
 @code {
+
+    // ============================================================
+    // ESTADO DEL LAYOUT
+    // ============================================================
+
     private bool sidebarCollapsed;
+
     private bool sidebarMobileOpen;
+
     private bool dropdownOpen;
 
-    private string relojTexto = string.Empty;
+
+    // ============================================================
+    // RELOJ
+    // ============================================================
+
+    private string relojTexto =
+        string.Empty;
+
 
     private Timer? relojTimer;
+
+
+    // ============================================================
+    // INICIALIZACION
+    // ============================================================
 
     protected override void OnInitialized()
     {
         if (!Session.IsAuthenticated)
         {
-            Nav.NavigateTo("login");
+            Nav.NavigateTo(
+                "login");
+
             return;
         }
 
-        Header.OnChange += StateHasChanged;
+
+        Header.OnChange +=
+            StateHasChanged;
+
 
         ActualizarReloj();
 
-        relojTimer = new Timer(
-            _ =>
-            {
-                ActualizarReloj();
-                InvokeAsync(StateHasChanged);
-            },
-            null,
-            0,
-            1000);
+
+        relojTimer =
+            new Timer(
+                _ =>
+                {
+                    ActualizarReloj();
+
+                    InvokeAsync(
+                        StateHasChanged);
+                },
+                null,
+                0,
+                1000);
     }
+
+
+    // ============================================================
+    // RELOJ
+    // ============================================================
 
     private void ActualizarReloj()
     {
-        var now = DateTime.Now;
+        var now =
+            DateTime.Now;
+
 
         relojTexto =
             $"{now:dd/MM/yyyy}  {now:HH:mm:ss}";
     }
 
+
+    // ============================================================
+    // SIDEBAR
+    // ============================================================
+
     private void ToggleSidebar()
     {
-        sidebarCollapsed = !sidebarCollapsed;
-        sidebarMobileOpen = !sidebarMobileOpen;
+        /*
+         * Escritorio / 1024x600:
+         *
+         * sidebarCollapsed controla:
+         *
+         *   abierto   -> sidebar normal
+         *   cerrado   -> sidebar compacto
+         *
+         *
+         * Móvil:
+         *
+         * sidebarMobileOpen permite utilizar el mismo botón
+         * para mostrar u ocultar el drawer.
+         */
+
+        sidebarCollapsed =
+            !sidebarCollapsed;
+
+
+        sidebarMobileOpen =
+            !sidebarMobileOpen;
+
+
+        /*
+         * Al manipular el menú cerramos también
+         * cualquier dropdown del avatar.
+         */
+
+        dropdownOpen =
+            false;
     }
+
+
+    private void ContraerSidebarTrasNavegar()
+    {
+        /*
+         * Cuando el usuario selecciona una página del menú:
+         *
+         * 1. El href continúa realizando la navegación normal.
+         *
+         * 2. El sidebar queda automáticamente en modo compacto.
+         *
+         * 3. Si estamos en móvil, el drawer se cierra.
+         *
+         * De esta forma recuperamos inmediatamente espacio
+         * horizontal para la página seleccionada.
+         */
+
+        sidebarCollapsed =
+            true;
+
+
+        sidebarMobileOpen =
+            false;
+
+
+        dropdownOpen =
+            false;
+    }
+
+
+    // ============================================================
+    // DROPDOWN DEL AVATAR
+    // ============================================================
 
     private void ToggleDropdown()
     {
-        dropdownOpen = !dropdownOpen;
+        dropdownOpen =
+            !dropdownOpen;
     }
+
 
     private void CerrarDropdownSiAbierto()
     {
         if (dropdownOpen)
         {
-            dropdownOpen = false;
+            dropdownOpen =
+                false;
         }
     }
 
+
+    private void CerrarDropdownYSidebar()
+    {
+        dropdownOpen =
+            false;
+
+
+        sidebarCollapsed =
+            true;
+
+
+        sidebarMobileOpen =
+            false;
+    }
+
+
+    // ============================================================
+    // SESION
+    // ============================================================
+
     private async Task CerrarSesion()
     {
+        dropdownOpen =
+            false;
+
+
+        sidebarCollapsed =
+            true;
+
+
+        sidebarMobileOpen =
+            false;
+
+
         Session.Logout();
 
-        await Task.Delay(100);
 
-        Nav.NavigateTo("login");
+        await Task.Delay(
+            100);
 
-        Nav.Refresh(forceReload: true);
+
+        Nav.NavigateTo(
+            "login");
+
+
+        Nav.Refresh(
+            forceReload: true);
     }
+
+
+    // ============================================================
+    // DISPOSE
+    // ============================================================
 
     public void Dispose()
     {
-        Header.OnChange -= StateHasChanged;
+        Header.OnChange -=
+            StateHasChanged;
+
 
         relojTimer?.Dispose();
     }

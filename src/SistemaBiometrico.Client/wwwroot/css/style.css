@@ -1682,3 +1682,1537 @@ body #app .login-camera-fps {
     }
 
 }
+
+
+/* ==================================================================
+   TELEACCESS DASHBOARD - FILTROS DE HISTORIAL
+   ================================================================== */
+
+/*
+ * Contenedor principal de filtros.
+ *
+ * Se mantiene aislado del resto de formularios mediante clases
+ * history-* para evitar efectos secundarios sobre Login, Reports,
+ * Usuarios o cualquier otro módulo de TeleAccess.
+ */
+.history-filters {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    align-items: end;
+
+    margin-bottom: 14px;
+    padding: 16px;
+
+    border: 1px solid var(--color-gray-border);
+    border-radius: var(--radius-sm);
+
+    background: var(--color-gray-light);
+}
+
+
+.history-filter-field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+}
+
+
+.history-filter-label {
+    display: block;
+
+    color: var(--color-text-muted);
+
+    font-size: 11.5px;
+    font-weight: 700;
+
+    letter-spacing: 0.035em;
+    text-transform: uppercase;
+}
+
+
+.history-filter-control {
+    width: 100%;
+    min-width: 0;
+    height: 42px;
+
+    padding: 9px 12px;
+
+    border: 1.5px solid var(--color-gray-border);
+    border-radius: var(--radius-sm);
+
+    outline: none;
+
+    background: #fff;
+    color: var(--color-text);
+
+    font-family: var(--font-body);
+    font-size: 13.5px;
+
+    transition:
+        border-color var(--transition),
+        box-shadow var(--transition),
+        background var(--transition);
+}
+
+
+.history-filter-control:hover {
+    border-color: #D1D5DB;
+}
+
+
+.history-filter-control:focus {
+    border-color: var(--color-primary);
+
+    box-shadow:
+        0 0 0 3px rgba(233, 30, 99, 0.10);
+
+    background: #fff;
+}
+
+
+.history-filter-control:disabled {
+    cursor: not-allowed;
+    opacity: 0.65;
+    background: #F9FAFB;
+}
+
+
+/*
+ * Los controles type=date de Chromium/Brave respetan mejor
+ * la tipografía y el esquema claro con estas reglas.
+ */
+input.history-filter-control[type="date"] {
+    color-scheme: light;
+}
+
+
+/* ==================================================================
+   BOTONES DE FILTRO
+   ================================================================== */
+
+.history-filter-actions {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-width: max-content;
+}
+
+
+.history-filter-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+
+    min-height: 42px;
+
+    padding: 9px 15px;
+
+    border: 1.5px solid transparent;
+    border-radius: var(--radius-sm);
+
+    font-family: var(--font-body);
+    font-size: 13px;
+    font-weight: 700;
+
+    line-height: 1;
+    white-space: nowrap;
+
+    transition:
+        background var(--transition),
+        border-color var(--transition),
+        color var(--transition),
+        box-shadow var(--transition),
+        transform var(--transition);
+}
+
+
+.history-filter-button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+
+.history-filter-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.55;
+    box-shadow: none;
+}
+
+
+.history-filter-button-primary {
+    background: var(--color-primary);
+    border-color: var(--color-primary);
+    color: #fff;
+
+    box-shadow:
+        0 5px 14px rgba(233, 30, 99, 0.20);
+}
+
+
+.history-filter-button-primary:hover:not(:disabled) {
+    background: var(--color-primary-dark);
+    border-color: var(--color-primary-dark);
+}
+
+
+.history-filter-button-secondary {
+    background: #fff;
+    border-color: var(--color-gray-border);
+    color: var(--color-text);
+}
+
+
+.history-filter-button-secondary:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: rgba(233, 30, 99, 0.035);
+}
+
+
+/* ==================================================================
+   VALIDACION Y RESUMEN DE RESULTADOS
+   ================================================================== */
+
+.history-filter-error {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    margin: 0 0 14px;
+    padding: 10px 12px;
+
+    border: 1px solid #FECACA;
+    border-radius: var(--radius-sm);
+
+    background: #FEF2F2;
+    color: var(--color-danger);
+
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+
+.history-results-info {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+
+    margin: 2px 0 10px;
+
+    color: var(--color-text-muted);
+
+    font-size: 12.5px;
+    font-weight: 500;
+}
+
+
+/* ==================================================================
+   PAGINACION
+   ================================================================== */
+
+.history-pagination {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    flex-wrap: wrap;
+
+    margin-top: 16px;
+    padding-top: 14px;
+
+    border-top: 1px solid var(--color-gray-light);
+}
+
+
+.history-page-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+
+    min-height: 36px;
+
+    padding: 8px 13px;
+
+    border: 1.5px solid var(--color-gray-border);
+    border-radius: var(--radius-sm);
+
+    background: #fff;
+    color: var(--color-text);
+
+    font-family: var(--font-body);
+    font-size: 12.5px;
+    font-weight: 650;
+
+    transition:
+        border-color var(--transition),
+        color var(--transition),
+        background var(--transition),
+        transform var(--transition);
+}
+
+
+.history-page-button:hover:not(:disabled) {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    background: rgba(233, 30, 99, 0.035);
+}
+
+
+.history-page-button:active:not(:disabled) {
+    transform: scale(0.98);
+}
+
+
+.history-page-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+    background: var(--color-gray-light);
+}
+
+
+.history-page-status {
+    min-width: 110px;
+
+    color: var(--color-text-muted);
+
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+
+    text-align: center;
+}
+
+
+/* ==================================================================
+   RESPONSIVE - FILTROS DEL HISTORIAL
+   ================================================================== */
+
+@media (max-width: 900px) {
+
+    .history-filters {
+        grid-template-columns:
+            repeat(2, minmax(0, 1fr));
+    }
+
+
+    .history-filter-actions {
+        grid-column: 1 / -1;
+        min-width: 0;
+        justify-content: flex-end;
+    }
+}
+
+
+@media (max-width: 600px) {
+
+    .history-filters {
+        grid-template-columns: 1fr;
+
+        padding: 13px;
+    }
+
+
+    .history-filter-actions {
+        grid-column: auto;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        width: 100%;
+    }
+
+
+    .history-filter-button {
+        width: 100%;
+    }
+
+
+    .history-results-info {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 4px;
+    }
+
+
+    .history-pagination {
+        justify-content: space-between;
+    }
+
+
+    .history-page-status {
+        order: -1;
+        width: 100%;
+    }
+}
+
+/* ===== TELEACCESS DASHBOARD HISTORY FILTERS END ===== */
+
+
+/* ==================================================================
+   TELEACCESS - MODO COMPACTO RESPONSIVE 1024x600
+   ================================================================== */
+
+/*
+ * Objetivo:
+ *   - Optimizar la interfaz para terminales/pantallas landscape
+ *     con viewport aproximado entre 769px y 1100px.
+ *   - Mantener intacto el comportamiento móvil existente <= 768px.
+ *   - Mantener intacto el diseño de escritorio > 1100px.
+ *   - Conservar el sidebar expandible/colapsable y los filtros del
+ *     Dashboard ya implementados.
+ */
+@media (min-width: 769px) and (max-width: 1100px) {
+
+    :root {
+        --sidebar-width: 208px;
+        --sidebar-width-collapsed: 68px;
+    }
+
+    html,
+    body {
+        font-size: 13px;
+    }
+
+    /* --------------------------------------------------------------
+       SIDEBAR
+       -------------------------------------------------------------- */
+
+    .sidebar-header {
+        gap: 9px;
+        padding: 14px 12px;
+    }
+
+    .sidebar-header .logo-mark {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+    }
+
+    .sidebar-header .brand-text .name {
+        font-size: 14.5px;
+    }
+
+    .sidebar-header .brand-text .tagline {
+        font-size: 9px;
+    }
+
+    .sidebar-nav {
+        padding: 10px 8px;
+    }
+
+    .nav-item {
+        gap: 10px;
+        padding: 8px 10px;
+        margin-bottom: 2px;
+        border-radius: 8px;
+        font-size: 12.2px;
+    }
+
+    .nav-item i {
+        width: 16px;
+        font-size: 13.5px;
+    }
+
+    .sidebar.collapsed .nav-item {
+        padding-left: 8px;
+        padding-right: 8px;
+    }
+
+    .sidebar-footer {
+        padding: 9px 8px;
+    }
+
+    /* --------------------------------------------------------------
+       TOPBAR
+       -------------------------------------------------------------- */
+
+    .topbar {
+        padding: 10px 14px;
+    }
+
+    .topbar-left {
+        gap: 10px;
+        min-width: 0;
+    }
+
+    .sidebar-toggle {
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        font-size: 13px;
+        flex-shrink: 0;
+    }
+
+    .page-title {
+        font-size: 15px;
+    }
+
+    .page-subtitle {
+        max-width: 460px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 10.8px;
+    }
+
+    .topbar-right {
+        gap: 10px;
+    }
+
+    .topbar-clock {
+        font-size: 11px;
+        white-space: nowrap;
+    }
+
+    .avatar-btn {
+        width: 34px;
+        height: 34px;
+        font-size: 12px;
+    }
+
+    .dropdown-menu {
+        top: 42px;
+        min-width: 170px;
+    }
+
+    .dropdown-menu a,
+    .dropdown-menu button {
+        gap: 8px;
+        padding: 9px 13px;
+        font-size: 12px;
+    }
+
+    /* --------------------------------------------------------------
+       CUERPO GENERAL
+       -------------------------------------------------------------- */
+
+    .page-body {
+        padding: 14px 16px 24px;
+    }
+
+    .stat-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 14px;
+    }
+
+    .stat-card {
+        padding: 12px 14px;
+        border-radius: 11px;
+    }
+
+    .stat-card .stat-icon {
+        width: 30px;
+        height: 30px;
+        margin-bottom: 8px;
+        border-radius: 8px;
+        font-size: 13px;
+    }
+
+    .stat-card .stat-value {
+        font-size: 20px;
+    }
+
+    .stat-card .stat-label {
+        margin-top: 1px;
+        font-size: 11px;
+        line-height: 1.3;
+    }
+
+    .panel {
+        padding: 14px;
+        margin-bottom: 14px;
+        border-radius: 11px;
+    }
+
+    .panel-header {
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .panel-title {
+        font-size: 13.5px;
+    }
+
+    .range-tabs {
+        gap: 3px;
+        padding: 3px;
+        border-radius: 8px;
+    }
+
+    .range-tab {
+        padding: 5px 10px;
+        border-radius: 6px;
+        font-size: 11px;
+    }
+
+    .chart-container {
+        height: 220px;
+    }
+
+    /* --------------------------------------------------------------
+       TABLAS / BADGES / TOOLBARS
+       -------------------------------------------------------------- */
+
+    table.data-table {
+        font-size: 11.8px;
+    }
+
+    .data-table thead th {
+        padding: 7px 8px;
+        font-size: 10px;
+        letter-spacing: 0.02em;
+    }
+
+    .data-table tbody td {
+        padding: 8px;
+    }
+
+    .badge {
+        gap: 4px;
+        padding: 3px 8px;
+        font-size: 10.3px;
+    }
+
+    .table-toolbar {
+        gap: 8px;
+        margin-bottom: 10px;
+    }
+
+    .search-input {
+        min-width: 150px;
+        padding: 7px 10px;
+        font-size: 12px;
+    }
+
+    .select-input {
+        padding: 7px 9px;
+        font-size: 12px;
+    }
+
+    .btn-sm {
+        padding: 7px 12px;
+        font-size: 11.5px;
+    }
+
+    /* --------------------------------------------------------------
+       DASHBOARD - FILTROS DE HISTORIAL
+       -------------------------------------------------------------- */
+
+    .history-filters {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 10px;
+        padding: 10px;
+    }
+
+    .history-filter-field {
+        gap: 4px;
+    }
+
+    .history-filter-label {
+        font-size: 10px;
+        letter-spacing: 0.025em;
+    }
+
+    .history-filter-control {
+        height: 36px;
+        padding: 7px 9px;
+        font-size: 12px;
+    }
+
+    .history-filter-actions {
+        gap: 7px;
+    }
+
+    .history-filter-button {
+        min-height: 36px;
+        padding: 7px 11px;
+        font-size: 11.5px;
+    }
+
+    .history-filter-error {
+        gap: 6px;
+        margin-bottom: 10px;
+        padding: 8px 10px;
+        font-size: 11.5px;
+    }
+
+    .history-results-info {
+        gap: 8px;
+        margin: 2px 0 8px;
+        font-size: 11.5px;
+    }
+
+    .history-pagination {
+        gap: 8px;
+        margin-top: 10px;
+        padding-top: 10px;
+    }
+
+    .history-page-button {
+        min-height: 32px;
+        padding: 6px 10px;
+        font-size: 11px;
+    }
+
+    .history-page-status {
+        min-width: 96px;
+        font-size: 10.5px;
+    }
+
+    /* --------------------------------------------------------------
+       CAMARA / ESTADOS
+       -------------------------------------------------------------- */
+
+    .camera-layout {
+        grid-template-columns: minmax(0, 1.7fr) minmax(220px, 0.9fr);
+        gap: 12px;
+    }
+
+    .camera-view {
+        border-radius: 11px;
+    }
+
+    .camera-view .rec-dot {
+        top: 10px;
+        left: 10px;
+        gap: 5px;
+        padding: 4px 8px;
+        font-size: 9.5px;
+    }
+
+    .result-banner {
+        margin-top: 10px;
+        padding: 12px;
+        border-radius: 11px;
+        font-size: 14px;
+    }
+
+    .status-list .status-row {
+        padding: 8px 0;
+        font-size: 12px;
+    }
+
+    .recognition-overlay {
+        top: 10px;
+        right: 10px;
+        width: min(310px, calc(100% - 20px));
+        padding: 11px;
+        border-radius: 11px;
+    }
+
+    .recognition-overlay-header {
+        gap: 8px;
+        margin-bottom: 9px;
+    }
+
+    .recognition-overlay-icon {
+        width: 32px;
+        height: 32px;
+        flex-basis: 32px;
+        border-radius: 8px;
+    }
+
+    .recognition-overlay-name {
+        font-size: 14px;
+    }
+
+    .recognition-overlay-state {
+        font-size: 9px;
+    }
+
+    .recognition-metrics {
+        gap: 6px;
+    }
+
+    .recognition-metric {
+        padding: 6px 7px;
+    }
+
+    .recognition-metric span {
+        font-size: 9px;
+    }
+
+    .recognition-metric strong {
+        font-size: 10.5px;
+    }
+
+    .recognition-candidate {
+        margin-top: 7px;
+        padding-top: 7px;
+    }
+
+    /* --------------------------------------------------------------
+       REPORTES / CUENTA
+       -------------------------------------------------------------- */
+
+    .filter-grid {
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .export-grid {
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+        gap: 10px;
+    }
+
+    .export-card {
+        padding: 16px;
+        border-radius: 11px;
+    }
+
+    .export-card i {
+        margin-bottom: 7px;
+        font-size: 22px;
+    }
+
+    .account-avatar {
+        width: 60px;
+        height: 60px;
+        margin-bottom: 12px;
+        border-radius: 14px;
+        font-size: 23px;
+    }
+
+    .info-row {
+        padding: 9px 0;
+        font-size: 12px;
+    }
+
+    /* --------------------------------------------------------------
+       LOGIN 1024px LANDSCAPE
+       -------------------------------------------------------------- */
+
+    body #app .login-page {
+        grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+        column-gap: 24px;
+        padding: 20px 24px;
+    }
+
+    body #app .login-page > .login-card {
+        max-width: 340px;
+        padding: 28px 26px;
+    }
+
+    .login-logo {
+        gap: 9px;
+        margin-bottom: 4px;
+    }
+
+    .login-logo .logo-mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+    }
+
+    .login-logo .brand-name {
+        font-size: 19px;
+    }
+
+    .login-subtitle {
+        margin-bottom: 18px;
+        font-size: 11.5px;
+    }
+
+    .login-title {
+        margin-bottom: 16px;
+        font-size: 17px;
+    }
+
+    .form-group {
+        margin-bottom: 12px;
+    }
+
+    .form-label {
+        margin-bottom: 4px;
+        font-size: 10.8px;
+    }
+
+    .form-input {
+        padding: 9px 11px;
+        font-size: 12.5px;
+    }
+
+    .form-row-between {
+        margin-bottom: 16px;
+        font-size: 11.5px;
+    }
+
+    .btn {
+        gap: 6px;
+        padding: 10px 15px;
+        font-size: 12.5px;
+    }
+
+    body #app .login-page > .login-camera-panel {
+        max-width: none;
+        border-radius: 16px;
+    }
+
+    body #app .login-camera-header {
+        gap: 12px;
+        padding: 12px 16px;
+    }
+
+    body #app .login-camera-kicker {
+        font-size: 0.58rem;
+    }
+
+    body #app .login-camera-title {
+        font-size: 0.9rem;
+    }
+
+    body #app .login-camera-live {
+        gap: 6px;
+        font-size: 0.62rem;
+    }
+
+    body #app .login-camera-live-dot {
+        width: 7px;
+        height: 7px;
+    }
+
+    body #app .login-camera-footer {
+        gap: 10px;
+        padding: 9px 16px;
+        font-size: 0.66rem;
+    }
+}
+
+
+/* ==================================================================
+   TELEACCESS - AJUSTE VERTICAL PARA 1024x600
+   ================================================================== */
+
+/*
+ * Ajuste adicional para pantallas de poca altura como 1024x600.
+ * Solo entra en acción en formato landscape/tablet-escritorio.
+ */
+@media (min-width: 769px) and (max-width: 1100px) and (max-height: 700px) {
+
+    .sidebar-header {
+        padding-top: 11px;
+        padding-bottom: 11px;
+    }
+
+    .sidebar-nav {
+        padding-top: 7px;
+        padding-bottom: 7px;
+    }
+
+    .nav-item {
+        padding-top: 7px;
+        padding-bottom: 7px;
+    }
+
+    .sidebar-footer {
+        padding-top: 7px;
+        padding-bottom: 7px;
+    }
+
+    .topbar {
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .page-body {
+        padding-top: 12px;
+        padding-bottom: 18px;
+    }
+
+    .stat-grid {
+        gap: 8px;
+        margin-bottom: 12px;
+    }
+
+    .stat-card {
+        padding-top: 10px;
+        padding-bottom: 10px;
+    }
+
+    .stat-card .stat-icon {
+        width: 28px;
+        height: 28px;
+        margin-bottom: 6px;
+    }
+
+    .stat-card .stat-value {
+        font-size: 18px;
+    }
+
+    .panel {
+        padding: 12px;
+        margin-bottom: 12px;
+    }
+
+    .chart-container {
+        height: 190px;
+    }
+
+    .history-filters {
+        padding: 9px;
+    }
+
+    body #app .login-page {
+        padding-top: 14px;
+        padding-bottom: 14px;
+    }
+
+    body #app .login-page > .login-card {
+        padding-top: 22px;
+        padding-bottom: 22px;
+    }
+
+    body #app .login-camera-header {
+        padding-top: 9px;
+        padding-bottom: 9px;
+    }
+
+    body #app .login-camera-footer {
+        padding-top: 7px;
+        padding-bottom: 7px;
+    }
+}
+
+/* ===== TELEACCESS RESPONSIVE 1024x600 END ===== */
+
+
+/* ==================================================================
+   TELEACCESS - AJUSTE RESPONSIVE V2 PARA 1024x600
+   MENU LATERAL + LOGIN COMPACTO
+   ================================================================== */
+
+/*
+ * Este bloque corrige específicamente terminales landscape de
+ * baja resolución/altura, como 1024x600, sin alterar el comportamiento
+ * móvil existente <= 768px ni el escritorio grande > 1100px.
+ */
+@media (min-width: 769px) and (max-width: 1100px) {
+
+    :root {
+        --sidebar-width: 176px;
+        --sidebar-width-collapsed: 60px;
+    }
+
+    /* --------------------------------------------------------------
+       SIDEBAR - MAS COMPACTO Y SIN BARRA VISUAL MOLESTA
+       -------------------------------------------------------------- */
+
+    .sidebar {
+        width: var(--sidebar-width);
+        overflow: hidden;
+    }
+
+    .sidebar.collapsed {
+        width: var(--sidebar-width-collapsed);
+    }
+
+    .sidebar-header {
+        gap: 7px;
+        padding: 10px 8px;
+    }
+
+    .sidebar-header .logo-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+    }
+
+    .sidebar-header .brand-text .name {
+        font-size: 12.5px;
+    }
+
+    .sidebar-header .brand-text .tagline {
+        font-size: 8px;
+    }
+
+    .sidebar.collapsed .sidebar-header {
+        justify-content: center;
+        padding-left: 4px;
+        padding-right: 4px;
+    }
+
+    .sidebar-nav {
+        padding: 6px 6px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    .sidebar-nav::-webkit-scrollbar {
+        width: 0;
+        height: 0;
+        display: none;
+    }
+
+    .nav-item {
+        gap: 8px;
+        padding: 7px 8px;
+        margin-bottom: 1px;
+        border-radius: 8px;
+        font-size: 11.5px;
+    }
+
+    .nav-item i {
+        width: 15px;
+        font-size: 13px;
+    }
+
+    .sidebar.collapsed .nav-item {
+        justify-content: center;
+        padding: 7px 4px;
+    }
+
+    .sidebar.collapsed .nav-item i {
+        width: 18px;
+        font-size: 14px;
+    }
+
+    .sidebar-footer {
+        padding: 6px;
+    }
+
+    /*
+     * Garantiza que el contenido principal use exactamente el espacio
+     * restante y nunca quede visualmente debajo del sidebar.
+     */
+    .main-content {
+        flex: 1 1 auto;
+        width: 0;
+        min-width: 0;
+        overflow-x: hidden;
+    }
+
+    .topbar {
+        min-width: 0;
+        padding: 8px 12px;
+    }
+
+    .topbar-left {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .page-title,
+    .page-subtitle {
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .sidebar-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 30px;
+        width: 30px;
+        height: 30px;
+        padding: 0;
+    }
+
+    /* --------------------------------------------------------------
+       LOGIN - COMPACTO PARA 1024x600
+       -------------------------------------------------------------- */
+
+    body #app .login-page {
+        grid-template-columns: minmax(250px, 290px) minmax(0, 1fr);
+        column-gap: 16px;
+        min-height: 100vh;
+        padding: 10px 14px;
+        overflow: hidden;
+    }
+
+    body #app .login-page > .login-card {
+        width: 100%;
+        max-width: 290px;
+        padding: 16px 18px;
+        border-radius: 12px;
+    }
+
+    .login-logo {
+        gap: 7px;
+        margin-bottom: 3px;
+    }
+
+    .login-logo .logo-mark {
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+    }
+
+    .login-logo .logo-mark i {
+        font-size: 15px;
+    }
+
+    .login-logo .brand-name {
+        font-size: 16px;
+    }
+
+    .login-subtitle {
+        margin: 0 0 10px;
+        font-size: 10.5px;
+        line-height: 1.25;
+    }
+
+    .login-title {
+        margin: 0 0 10px;
+        font-size: 14.5px;
+    }
+
+    .form-group {
+        margin-bottom: 8px;
+    }
+
+    .form-label {
+        margin-bottom: 3px;
+        font-size: 9.5px;
+        letter-spacing: 0.025em;
+    }
+
+    .form-input {
+        min-height: 34px;
+        padding: 7px 9px;
+        border-width: 1px;
+        font-size: 11.5px;
+    }
+
+    .toggle-password {
+        right: 9px;
+        font-size: 12px;
+    }
+
+    .form-row-between {
+        margin-bottom: 10px;
+        font-size: 10.5px;
+    }
+
+    .checkbox-wrap {
+        gap: 6px;
+    }
+
+    .checkbox-wrap input {
+        width: 13px;
+        height: 13px;
+    }
+
+    .btn {
+        min-height: 34px;
+        gap: 5px;
+        padding: 7px 10px;
+        font-size: 11.5px;
+    }
+
+    .btn-secondary {
+        margin-top: 6px;
+    }
+
+    .error-banner,
+    .success-banner {
+        margin-bottom: 10px;
+        padding: 7px 9px;
+        font-size: 10.5px;
+    }
+
+    body #app .login-page > .login-camera-panel {
+        width: 100%;
+        max-width: none;
+        max-height: calc(100vh - 20px);
+        border-radius: 13px;
+    }
+
+    body #app .login-camera-header {
+        gap: 8px;
+        padding: 8px 12px;
+    }
+
+    body #app .login-camera-kicker {
+        font-size: 0.52rem;
+        letter-spacing: 0.11em;
+    }
+
+    body #app .login-camera-title {
+        font-size: 0.82rem;
+    }
+
+    body #app .login-camera-live {
+        gap: 5px;
+        font-size: 0.56rem;
+    }
+
+    body #app .login-camera-live-dot {
+        width: 6px;
+        height: 6px;
+        box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.11);
+    }
+
+    body #app .login-camera-stage {
+        min-height: 0;
+        max-height: calc(100vh - 105px);
+    }
+
+    body #app .login-camera-footer {
+        gap: 8px;
+        padding: 7px 12px;
+        font-size: 0.60rem;
+    }
+}
+
+
+/* ==================================================================
+   TELEACCESS - AJUSTE EXTRA PARA ALTURA 600/700px
+   ================================================================== */
+
+@media (min-width: 769px) and (max-width: 1100px) and (max-height: 700px) {
+
+    .sidebar-header {
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    .sidebar-nav {
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    .nav-item {
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    .sidebar-footer {
+        padding-top: 4px;
+        padding-bottom: 4px;
+    }
+
+    body #app .login-page {
+        padding-top: 8px;
+        padding-bottom: 8px;
+    }
+
+    body #app .login-page > .login-card {
+        padding-top: 13px;
+        padding-bottom: 13px;
+    }
+
+    .login-subtitle {
+        margin-bottom: 8px;
+    }
+
+    .login-title {
+        margin-bottom: 8px;
+    }
+
+    .form-group {
+        margin-bottom: 7px;
+    }
+
+    .form-row-between {
+        margin-bottom: 8px;
+    }
+
+    body #app .login-camera-header {
+        padding-top: 6px;
+        padding-bottom: 6px;
+    }
+
+    body #app .login-camera-footer {
+        padding-top: 5px;
+        padding-bottom: 5px;
+    }
+}
+
+/* ===== TELEACCESS RESPONSIVE V2 1024x600 END ===== */
+
+
+/* ==================================================================
+   TELEACCESS - RESPONSIVE V3
+   SIDEBAR QUE EMPUJA MAINLAYOUT EN TERMINALES LANDSCAPE
+   ================================================================== */
+
+/*
+ * Problema corregido:
+ *
+ * El responsive base convierte el sidebar en position: fixed cuando
+ * el viewport CSS cae por debajo de 768px. En pantallas 1024x600 con
+ * escalado del sistema o zoom del navegador, el viewport efectivo
+ * puede entrar en ese rango aunque la pantalla física sea 1024px.
+ *
+ * Al quedar fixed, el sidebar sale del flujo flex de .app-shell y se
+ * superpone sobre .main-content, tapando incluso el botón que permite
+ * volver a colapsarlo.
+ *
+ * Entre 601px y 1100px forzamos un layout lateral real con Flexbox:
+ * el sidebar ocupa su propia columna y .main-content recibe el espacio
+ * restante. Al expandir o colapsar el menú, el contenido se desplaza
+ * automáticamente con él.
+ *
+ * El Login NO se modifica en este bloque.
+ */
+@media (min-width: 601px) and (max-width: 1100px) {
+
+    :root {
+        --sidebar-width: 176px;
+        --sidebar-width-collapsed: 60px;
+    }
+
+    .app-shell {
+        display: flex;
+        align-items: stretch;
+        width: 100%;
+        min-width: 0;
+        min-height: 100vh;
+        overflow-x: hidden;
+    }
+
+    .sidebar {
+        position: sticky !important;
+        top: 0;
+        left: auto;
+
+        flex: 0 0 var(--sidebar-width);
+
+        width: var(--sidebar-width);
+        min-width: var(--sidebar-width);
+        max-width: var(--sidebar-width);
+
+        height: 100vh;
+
+        transform: none !important;
+
+        z-index: 30;
+
+        transition:
+            width var(--transition),
+            min-width var(--transition),
+            max-width var(--transition),
+            flex-basis var(--transition);
+    }
+
+    .sidebar.collapsed {
+        flex-basis: var(--sidebar-width-collapsed);
+
+        width: var(--sidebar-width-collapsed);
+        min-width: var(--sidebar-width-collapsed);
+        max-width: var(--sidebar-width-collapsed);
+
+        transform: none !important;
+    }
+
+    /*
+     * mobile-open puede seguir siendo agregado por MainLayout.razor,
+     * pero en este rango no debe convertir el sidebar en un overlay.
+     */
+    .sidebar.mobile-open,
+    .sidebar.collapsed.mobile-open {
+        transform: none !important;
+    }
+
+    .main-content {
+        position: relative;
+
+        flex: 1 1 0;
+
+        width: auto !important;
+        min-width: 0;
+        max-width: none;
+
+        margin-left: 0 !important;
+
+        overflow-x: hidden;
+
+        transition: none;
+    }
+
+    .topbar {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .topbar-left {
+        flex: 1 1 auto;
+        min-width: 0;
+    }
+
+    .sidebar-toggle {
+        position: relative;
+        z-index: 1;
+        flex-shrink: 0;
+    }
+
+    .page-body {
+        width: 100%;
+        min-width: 0;
+    }
+}
+
+
+/* ==================================================================
+   TELEACCESS - DRAWER MOVIL REAL <= 600px
+   ================================================================== */
+
+/*
+ * Se conserva un drawer superpuesto únicamente para teléfonos y
+ * viewports realmente pequeños. Este bloque además hace compatible el
+ * estado actual de MainLayout.razor, que alterna simultáneamente las
+ * clases collapsed y mobile-open.
+ */
+@media (max-width: 600px) {
+
+    .sidebar {
+        position: fixed !important;
+        top: 0;
+        left: 0;
+
+        width: min(82vw, 260px);
+        min-width: min(82vw, 260px);
+        max-width: min(82vw, 260px);
+
+        height: 100vh;
+
+        transform: translateX(-100%);
+
+        z-index: 50;
+
+        box-shadow: var(--shadow-hover);
+    }
+
+    .sidebar.mobile-open {
+        transform: translateX(0);
+    }
+
+    /*
+     * En móvil MainLayout aplica collapsed + mobile-open al abrir.
+     * Visualmente debe mostrarse como menú completo, no icon-only.
+     */
+    .sidebar.collapsed.mobile-open {
+        width: min(82vw, 260px);
+        min-width: min(82vw, 260px);
+        max-width: min(82vw, 260px);
+    }
+
+    .sidebar.collapsed.mobile-open .brand-text {
+        display: block;
+    }
+
+    .sidebar.collapsed.mobile-open .nav-item {
+        justify-content: flex-start;
+    }
+
+    .sidebar.collapsed.mobile-open .nav-item span {
+        display: inline;
+    }
+
+    .main-content {
+        width: 100%;
+        min-width: 0;
+        margin-left: 0;
+    }
+}
+
+/* ===== TELEACCESS RESPONSIVE V3 SIDEBAR PUSH END ===== */
