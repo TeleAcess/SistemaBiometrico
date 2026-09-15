@@ -206,8 +206,12 @@
         <input
             class="search-input"
             placeholder="Buscar por nombre, user key o external ID..."
+            inputmode="none"
+            autocomplete="off"
             @bind="_search"
-            @bind:event="oninput" />
+            @bind:event="oninput"
+            @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Busqueda)"
+            @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Busqueda)" />
 
 
         <select
@@ -620,7 +624,11 @@
                         class="search-input"
                         style="width:100%;"
                         placeholder="Ej: Juan"
-                        @bind="_newNombre" />
+                        @bind="_newNombre" /
+                        inputmode="none"
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Nombre)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Nombre)">
 
                 </div>
 
@@ -636,7 +644,11 @@
                         class="search-input"
                         style="width:100%;"
                         placeholder="Ej: Pérez"
-                        @bind="_newApellido" />
+                        @bind="_newApellido" /
+                        inputmode="none"
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Apellido)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Apellido)">
 
                 </div>
 
@@ -651,9 +663,12 @@
                         id="bioCedula"
                         class="search-input mono"
                         style="width:100%;"
-                        inputmode="numeric"
+                        inputmode="none"
                         placeholder="Número de cédula"
-                        @bind="_newCedula" />
+                        @bind="_newCedula" /
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Cedula)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Cedula)">
 
                 </div>
 
@@ -669,7 +684,11 @@
                         class="search-input"
                         style="width:100%;"
                         placeholder="Ej: Alumno"
-                        @bind="_newCargo" />
+                        @bind="_newCargo" /
+                        inputmode="none"
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Cargo)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Cargo)">
 
                 </div>
 
@@ -690,7 +709,11 @@
                             class="search-input mono"
                             style="width:100%;"
                             placeholder="Ej: juan_perez"
-                            @bind="_newUserKey" />
+                            @bind="_newUserKey" /
+                        inputmode="none"
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.UserKey)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.UserKey)">
 
                         <button
                             type="button"
@@ -730,7 +753,11 @@
                             min-height:84px;
                             resize:vertical;"
                         placeholder="Opcional"
-                        @bind="_newObservacion">
+                        @bind="_newObservacion"
+                        inputmode="none"
+                        autocomplete="off"
+                        @onfocus="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Observacion)"
+                        @onclick="() => AbrirTecladoBiometrico(CampoBiometricKeyboard.Observacion)">
                     </textarea>
 
                 </div>
@@ -1080,8 +1107,219 @@
 }
 
 
+
+
+<VirtualKeyboard
+    Visible="@_biometricKeyboardVisible"
+    Value="@BiometricKeyboardValue"
+    ValueChanged="UpdateBiometricKeyboardValue"
+    MaxLength="@BiometricKeyboardMaxLength"
+    AllowSpace="@BiometricKeyboardAllowSpace"
+    AriaLabel="@BiometricKeyboardLabel"
+    OnEnter="CloseBiometricKeyboard"
+    OnClose="CloseBiometricKeyboard" />
+
+
 @code
 {
+
+
+    // ============================================================
+    // VIRTUAL KEYBOARD
+    // ============================================================
+
+    private bool _biometricKeyboardVisible;
+
+    private CampoBiometricKeyboard _biometricKeyboardField =
+        CampoBiometricKeyboard.Busqueda;
+
+
+    private enum CampoBiometricKeyboard
+    {
+        Busqueda,
+        Nombre,
+        Apellido,
+        Cedula,
+        Cargo,
+        UserKey,
+        Observacion
+    }
+
+
+    private string BiometricKeyboardValue =>
+        _biometricKeyboardField switch
+        {
+            CampoBiometricKeyboard.Busqueda =>
+                _search,
+
+            CampoBiometricKeyboard.Nombre =>
+                _newNombre,
+
+            CampoBiometricKeyboard.Apellido =>
+                _newApellido,
+
+            CampoBiometricKeyboard.Cedula =>
+                _newCedula,
+
+            CampoBiometricKeyboard.Cargo =>
+                _newCargo,
+
+            CampoBiometricKeyboard.UserKey =>
+                _newUserKey,
+
+            CampoBiometricKeyboard.Observacion =>
+                _newObservacion,
+
+            _ =>
+                string.Empty
+        };
+
+
+    private int BiometricKeyboardMaxLength =>
+        _biometricKeyboardField switch
+        {
+            CampoBiometricKeyboard.Busqueda => 160,
+            CampoBiometricKeyboard.Nombre => 100,
+            CampoBiometricKeyboard.Apellido => 100,
+            CampoBiometricKeyboard.Cedula => 20,
+            CampoBiometricKeyboard.Cargo => 100,
+            CampoBiometricKeyboard.UserKey => 120,
+            CampoBiometricKeyboard.Observacion => 500,
+            _ => 128
+        };
+
+
+    private bool BiometricKeyboardAllowSpace =>
+        _biometricKeyboardField switch
+        {
+            CampoBiometricKeyboard.Cedula => false,
+            CampoBiometricKeyboard.UserKey => false,
+            _ => true
+        };
+
+
+    private string BiometricKeyboardLabel =>
+        _biometricKeyboardField switch
+        {
+            CampoBiometricKeyboard.Busqueda =>
+                "Teclado virtual para búsqueda",
+
+            CampoBiometricKeyboard.Nombre =>
+                "Teclado virtual para nombre",
+
+            CampoBiometricKeyboard.Apellido =>
+                "Teclado virtual para apellido",
+
+            CampoBiometricKeyboard.Cedula =>
+                "Teclado virtual para cédula",
+
+            CampoBiometricKeyboard.Cargo =>
+                "Teclado virtual para cargo",
+
+            CampoBiometricKeyboard.UserKey =>
+                "Teclado virtual para user key",
+
+            CampoBiometricKeyboard.Observacion =>
+                "Teclado virtual para observación",
+
+            _ =>
+                "Teclado virtual"
+        };
+
+
+    private void AbrirTecladoBiometrico(
+        CampoBiometricKeyboard field)
+    {
+        _biometricKeyboardField = field;
+        _biometricKeyboardVisible = true;
+    }
+
+
+    private void CloseBiometricKeyboard()
+    {
+        _biometricKeyboardVisible = false;
+    }
+
+
+    private void UpdateBiometricKeyboardValue(
+        string newValue)
+    {
+        switch (_biometricKeyboardField)
+        {
+            case CampoBiometricKeyboard.Busqueda:
+
+                _search =
+                    newValue;
+
+                break;
+
+
+            case CampoBiometricKeyboard.Nombre:
+
+                _newNombre =
+                    newValue;
+
+                break;
+
+
+            case CampoBiometricKeyboard.Apellido:
+
+                _newApellido =
+                    newValue;
+
+                break;
+
+
+            case CampoBiometricKeyboard.Cedula:
+
+                /*
+                 * La cédula solamente conserva dígitos.
+                 * Aunque alguien pulse una letra accidentalmente,
+                 * nunca se introduce en el campo.
+                 */
+                _newCedula =
+                    new string(
+                        newValue
+                            .Where(char.IsDigit)
+                            .Take(20)
+                            .ToArray());
+
+                break;
+
+
+            case CampoBiometricKeyboard.Cargo:
+
+                _newCargo =
+                    newValue;
+
+                break;
+
+
+            case CampoBiometricKeyboard.UserKey:
+
+                /*
+                 * UserKey:
+                 * sin espacios.
+                 */
+                _newUserKey =
+                    newValue.Replace(
+                        " ",
+                        string.Empty);
+
+                break;
+
+
+            case CampoBiometricKeyboard.Observacion:
+
+                _newObservacion =
+                    newValue;
+
+                break;
+        }
+    }
+
+
+
     // ============================================================
     // USERS
     // ============================================================

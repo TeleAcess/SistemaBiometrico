@@ -81,6 +81,10 @@ builder.Services.AddScoped<
     DbInitializer>();
 
 
+builder.Services.AddSingleton<
+    TunnelService>();
+
+
 // ============================================================
 // AUDITORÍA DE ACCESO
 // ============================================================
@@ -354,6 +358,8 @@ app.MapDashboardEndpoints();
 app.MapReportEndpoints();
 
 app.MapBiometricEndpoints();
+
+app.MapTunnelEndpoints();
 
 
 // ============================================================

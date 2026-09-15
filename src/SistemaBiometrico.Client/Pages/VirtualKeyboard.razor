@@ -1,0 +1,380 @@
+@if (Visible)
+{
+    <section class="virtual-keyboard"
+             aria-label="@AriaLabel"
+             @onclick:stopPropagation="true">
+
+        <div class="vk-row vk-row-numbers">
+            @foreach (var key in NumberKeys)
+            {
+                <button type="button"
+                        class="vk-key"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="() => AppendAsync(key)">
+                    @key
+                </button>
+            }
+
+            <button type="button"
+                    class="vk-key vk-key-special"
+                    aria-label="Borrar"
+                    @onpointerdown:preventDefault="true"
+                    @onclick="BackspaceAsync">
+                ⌫
+            </button>
+        </div>
+
+
+        @if (!SymbolsMode)
+        {
+            <div class="vk-row vk-row-letters">
+                @foreach (var key in LetterRow1)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendLetterAsync(key)">
+                        @FormatLetter(key)
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-letters">
+                @foreach (var key in LetterRow2)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendLetterAsync(key)">
+                        @FormatLetter(key)
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-letters">
+                @foreach (var key in LetterRow3)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendLetterAsync(key)">
+                        @FormatLetter(key)
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-actions">
+
+                <button type="button"
+                        class="vk-key vk-key-special @(Uppercase ? "vk-key-active" : "")"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="ToggleUppercase">
+                    ⇧
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-special"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="ShowSymbols">
+                    #+=
+                </button>
+
+                <button type="button"
+                        class="vk-key"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="AppendAtAsync">
+                    @@
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-space"
+                        disabled="@(!AllowSpace)"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="SpaceAsync">
+                    Espacio
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-enter"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="EnterAsync">
+                    ↵
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-close"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="CloseAsync">
+                    ⌄
+                </button>
+
+            </div>
+        }
+        else
+        {
+            <div class="vk-row vk-row-symbols">
+                @foreach (var key in SymbolRow1)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendAsync(key)">
+                        @key
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-symbols">
+                @foreach (var key in SymbolRow2)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendAsync(key)">
+                        @key
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-symbols">
+                @foreach (var key in SymbolRow3)
+                {
+                    <button type="button"
+                            class="vk-key"
+                            @onpointerdown:preventDefault="true"
+                            @onclick="() => AppendAsync(key)">
+                        @key
+                    </button>
+                }
+            </div>
+
+            <div class="vk-row vk-row-actions">
+
+                <button type="button"
+                        class="vk-key vk-key-special"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="ShowLetters">
+                    ABC
+                </button>
+
+                <button type="button"
+                        class="vk-key"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="AppendAtAsync">
+                    @@
+                </button>
+
+                <button type="button"
+                        class="vk-key"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="AppendDotAsync">
+                    .
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-space"
+                        disabled="@(!AllowSpace)"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="SpaceAsync">
+                    Espacio
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-enter"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="EnterAsync">
+                    ↵
+                </button>
+
+                <button type="button"
+                        class="vk-key vk-key-close"
+                        @onpointerdown:preventDefault="true"
+                        @onclick="CloseAsync">
+                    ⌄
+                </button>
+
+            </div>
+        }
+
+    </section>
+}
+
+@code
+{
+    [Parameter]
+    public bool Visible { get; set; }
+
+    [Parameter]
+    public string Value { get; set; } = string.Empty;
+
+    [Parameter]
+    public EventCallback<string> ValueChanged { get; set; }
+
+    [Parameter]
+    public EventCallback OnEnter { get; set; }
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    [Parameter]
+    public int MaxLength { get; set; } = 128;
+
+    [Parameter]
+    public bool AllowSpace { get; set; } = true;
+
+    [Parameter]
+    public string AriaLabel { get; set; } = "Teclado virtual";
+
+
+    private bool Uppercase;
+    private bool SymbolsMode;
+
+
+    private static readonly string[] NumberKeys =
+    {
+        "1", "2", "3", "4", "5",
+        "6", "7", "8", "9", "0"
+    };
+
+
+    private static readonly string[] LetterRow1 =
+    {
+        "q", "w", "e", "r", "t",
+        "y", "u", "i", "o", "p"
+    };
+
+
+    private static readonly string[] LetterRow2 =
+    {
+        "a", "s", "d", "f", "g",
+        "h", "j", "k", "l", "ñ"
+    };
+
+
+    private static readonly string[] LetterRow3 =
+    {
+        "z", "x", "c", "v", "b",
+        "n", "m", ",", ".", "-"
+    };
+
+
+    private static readonly string[] SymbolRow1 =
+    {
+        "@", "#", "$", "%", "&",
+        "*", "(", ")", "-", "+", "="
+    };
+
+
+    private static readonly string[] SymbolRow2 =
+    {
+        "_", "/", "\\", ":", ";",
+        "\"", "'", "¿", "?", "!", "¡"
+    };
+
+
+    private static readonly string[] SymbolRow3 =
+    {
+        "[", "]", "{", "}", "<",
+        ">", ",", ".", "^", "~", "|"
+    };
+
+
+    private string FormatLetter(string value)
+    {
+        return Uppercase
+            ? value.ToUpperInvariant()
+            : value.ToLowerInvariant();
+    }
+
+
+    private Task AppendLetterAsync(string value)
+    {
+        return AppendAsync(FormatLetter(value));
+    }
+
+
+    private async Task AppendAsync(string value)
+    {
+        if (string.IsNullOrEmpty(value))
+            return;
+
+        var current = Value ?? string.Empty;
+
+        if (current.Length >= MaxLength)
+            return;
+
+        var available = MaxLength - current.Length;
+
+        if (value.Length > available)
+            value = value[..available];
+
+        await ValueChanged.InvokeAsync(current + value);
+    }
+
+
+    private async Task BackspaceAsync()
+    {
+        var current = Value ?? string.Empty;
+
+        if (current.Length == 0)
+            return;
+
+        await ValueChanged.InvokeAsync(current[..^1]);
+    }
+
+
+    private Task AppendAtAsync()
+    {
+        return AppendAsync("@");
+    }
+
+
+    private Task AppendDotAsync()
+    {
+        return AppendAsync(".");
+    }
+
+
+    private Task SpaceAsync()
+    {
+        if (!AllowSpace)
+            return Task.CompletedTask;
+
+        return AppendAsync(" ");
+    }
+
+
+    private void ToggleUppercase()
+    {
+        Uppercase = !Uppercase;
+    }
+
+
+    private void ShowSymbols()
+    {
+        SymbolsMode = true;
+    }
+
+
+    private void ShowLetters()
+    {
+        SymbolsMode = false;
+    }
+
+
+    private async Task EnterAsync()
+    {
+        if (OnEnter.HasDelegate)
+            await OnEnter.InvokeAsync();
+    }
+
+
+    private async Task CloseAsync()
+    {
+        Uppercase = false;
+        SymbolsMode = false;
+
+        if (OnClose.HasDelegate)
+            await OnClose.InvokeAsync();
+    }
+}

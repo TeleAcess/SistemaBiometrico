@@ -1,0 +1,174 @@
+
+
+/* TELEACCESS-VIRTUAL-KEYBOARD */
+
+.login-page.keyboard-visible {
+    box-sizing: border-box;
+
+    padding-bottom: 255px;
+}
+
+
+@media (min-width: 769px)
+       and (max-width: 1100px)
+       and (max-height: 700px) {
+
+    .login-page.keyboard-visible {
+        align-items: flex-start;
+    }
+
+}
+
+
+
+/* =========================================================
+   TELEACCESS FULL-WIDTH VIRTUAL KEYBOARD
+   ========================================================= */
+
+.login-page.keyboard-visible {
+    padding-bottom: 260px;
+}
+
+.virtual-keyboard {
+    box-sizing: border-box;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100vw;
+    height: 250px;
+    z-index: 30000;
+
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+
+    padding: 8px 10px 10px;
+
+    background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+    border-top: 1px solid rgba(255,255,255,0.15);
+    box-shadow: 0 -8px 24px rgba(0,0,0,0.28);
+
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+}
+
+.virtual-keyboard .vk-row {
+    width: 100%;
+    display: grid;
+    flex: 1 1 0;
+    min-height: 0;
+    gap: 5px;
+}
+
+.virtual-keyboard .vk-row-numbers {
+    grid-template-columns: repeat(11, 1fr);
+}
+
+.virtual-keyboard .vk-row-letters {
+    grid-template-columns: repeat(10, 1fr);
+}
+
+.virtual-keyboard .vk-row-symbols {
+    grid-template-columns: repeat(11, 1fr);
+}
+
+.virtual-keyboard .vk-row-actions {
+    grid-template-columns: 1.1fr 1.1fr 0.9fr 3fr 1.1fr 1fr;
+}
+
+.virtual-keyboard .vk-key {
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 42px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    padding: 0 4px;
+
+    border: 1px solid rgba(148,163,184,0.25);
+    border-radius: 8px;
+
+    background: #f8fafc;
+    color: #0f172a;
+
+    font-family: inherit;
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1;
+
+    cursor: pointer;
+    appearance: none;
+    -webkit-appearance: none;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.virtual-keyboard .vk-key:active:not(:disabled) {
+    transform: scale(0.97);
+    background: #e91e63;
+    border-color: #e91e63;
+    color: #fff;
+}
+
+.virtual-keyboard .vk-key:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.virtual-keyboard .vk-key-special {
+    background: #e2e8f0;
+}
+
+.virtual-keyboard .vk-key-active {
+    background: #e91e63;
+    border-color: #e91e63;
+    color: #fff;
+}
+
+.virtual-keyboard .vk-key-space {
+    font-size: 15px;
+}
+
+.virtual-keyboard .vk-key-enter {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #fff;
+    font-size: 20px;
+}
+
+.virtual-keyboard .vk-key-close {
+    background: #334155;
+    border-color: #334155;
+    color: #fff;
+    font-size: 20px;
+}
+
+@media (max-width: 700px) {
+    .login-page.keyboard-visible {
+        padding-bottom: 245px;
+    }
+
+    .virtual-keyboard {
+        height: 235px;
+        padding: 6px;
+        gap: 4px;
+    }
+
+    .virtual-keyboard .vk-row {
+        gap: 3px;
+    }
+
+    .virtual-keyboard .vk-key {
+        min-height: 38px;
+        font-size: 15px;
+        border-radius: 6px;
+    }
+
+    .virtual-keyboard .vk-key-space {
+        font-size: 13px;
+    }
+}

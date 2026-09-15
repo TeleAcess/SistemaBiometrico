@@ -120,6 +120,10 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     BiometricService>();
 
+
+builder.Services.AddScoped<
+    CloudflareTunnelService>();
+
 builder.Services.AddSingleton<
     PageHeaderState>();
 
