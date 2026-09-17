@@ -16,13 +16,14 @@ public sealed class Esp32LockService : IEsp32LockService
         new(1, 1);
 
     private readonly int _baudRate;
+
     private readonly int _commandTimeoutMs;
+
 
     public bool Enabled { get; }
 
     public string Device { get; }
 
-    public int OpenDurationMs { get; }
 
     public Esp32LockService(
         ILogger<Esp32LockService> logger,
@@ -30,26 +31,30 @@ public sealed class Esp32LockService : IEsp32LockService
     {
         _logger = logger;
 
+
+        // ====================================================
+        // CONTROL FÍSICO HABILITADO / DESHABILITADO
+        // ====================================================
+
         Enabled =
             configuration.GetValue<bool>(
                 "DoorControl:Enabled",
                 false);
+
+
+        // ====================================================
+        // PUERTO SERIAL DEL ESP32
+        // ====================================================
 
         Device =
             configuration[
                 "DoorControl:Device"]
             ?? DefaultDevice;
 
-        var openDurationMs =
-            configuration.GetValue<int>(
-                "DoorControl:OpenDurationMs",
-                3000);
 
-        OpenDurationMs =
-            Math.Clamp(
-                openDurationMs,
-                500,
-                5000);
+        // ====================================================
+        // BAUDRATE
+        // ====================================================
 
         var baudRate =
             configuration.GetValue<int>(
@@ -60,6 +65,17 @@ public sealed class Esp32LockService : IEsp32LockService
             baudRate is >= 9600 and <= 921600
                 ? baudRate
                 : 115200;
+
+
+        // ====================================================
+        // TIMEOUT DE COMUNICACIÓN
+        //
+        // IMPORTANTE:
+        // Este valor NO controla el tiempo de apertura.
+        //
+        // Solo indica cuánto tiempo espera .NET
+        // una respuesta del ESP32.
+        // ====================================================
 
         var commandTimeoutMs =
             configuration.GetValue<int>(
@@ -72,15 +88,38 @@ public sealed class Esp32LockService : IEsp32LockService
                 500,
                 5000);
 
+
+        // ====================================================
+        // LOG DE CONFIGURACIÓN
+        // ====================================================
+
         _logger.LogInformation(
             "[ESP32] Configurado | Enabled={Enabled} | " +
             "Device={Device} | Baud={Baud} | " +
-            "OpenDuration={OpenDuration}ms",
+            "CommandTimeout={CommandTimeout}ms",
             Enabled,
             Device,
             _baudRate,
-            OpenDurationMs);
+            _commandTimeoutMs);
     }
+
+
+    // ========================================================
+    // OPEN
+    //
+    // La Jetson únicamente envía:
+    //
+    // OPEN <accessEventId>
+    //
+    // Ejemplo:
+    //
+    // OPEN 418
+    //
+    // La Jetson NO envía tiempo.
+    //
+    // El ESP32 genera el pulso hacia PUSH(-).
+    // La TECLAM controla el tiempo real de apertura.
+    // ========================================================
 
     public async Task<bool> OpenAsync(
         long accessEventId,
@@ -96,6 +135,7 @@ public sealed class Esp32LockService : IEsp32LockService
             return false;
         }
 
+
         if (accessEventId <= 0)
         {
             _logger.LogError(
@@ -105,6 +145,11 @@ public sealed class Esp32LockService : IEsp32LockService
             return false;
         }
 
+
+        // ====================================================
+        // SOLO UNA OPERACIÓN SERIAL A LA VEZ
+        // ====================================================
+
         await _serialLock.WaitAsync(ct);
 
         try
@@ -112,16 +157,21 @@ public sealed class Esp32LockService : IEsp32LockService
             /*
              * Máximo dos intentos.
              *
-             * El firmware del ESP32 hace el comando idempotente:
+             * El firmware utiliza el EventId para hacer
+             * la operación idempotente.
+             *
+             * Si el ESP32 recibió el OPEN pero su ACK se perdió,
+             * el segundo intento responderá:
              *
              * ACK DUPLICATE <eventId>
              *
-             * Por tanto, si el primer OPEN llegó pero se perdió
-             * su ACK, un segundo intento no vuelve a abrir.
+             * y NO volverá a generar otro pulso.
              */
-            for (var attempt = 1;
-                 attempt <= 2;
-                 attempt++)
+
+            for (
+                var attempt = 1;
+                attempt <= 2;
+                attempt++)
             {
                 ct.ThrowIfCancellationRequested();
 
@@ -152,6 +202,7 @@ public sealed class Esp32LockService : IEsp32LockService
                         accessEventId);
                 }
 
+
                 if (attempt < 2)
                 {
                     await Task.Delay(
@@ -159,6 +210,7 @@ public sealed class Esp32LockService : IEsp32LockService
                         ct);
                 }
             }
+
 
             _logger.LogError(
                 "[ESP32] No fue posible confirmar la apertura " +
@@ -173,10 +225,19 @@ public sealed class Esp32LockService : IEsp32LockService
         }
     }
 
+
+    // ========================================================
+    // UN INTENTO DE APERTURA
+    // ========================================================
+
     private async Task<bool> TryOpenOnceAsync(
         long accessEventId,
         CancellationToken ct)
     {
+        // ====================================================
+        // COMPROBAR DISPOSITIVO
+        // ====================================================
+
         if (!File.Exists(Device))
         {
             _logger.LogError(
@@ -186,7 +247,17 @@ public sealed class Esp32LockService : IEsp32LockService
             return false;
         }
 
+
+        // ====================================================
+        // CONFIGURAR SERIAL
+        // ====================================================
+
         await ConfigureSerialPortAsync(ct);
+
+
+        // ====================================================
+        // ABRIR PUERTO
+        // ====================================================
 
         await using var stream =
             new FileStream(
@@ -198,17 +269,35 @@ public sealed class Esp32LockService : IEsp32LockService
                 options:
                     FileOptions.Asynchronous);
 
+
+        // ====================================================
+        // COMANDO DEFINITIVO
+        //
+        // IMPORTANTE:
+        //
+        // NO se envía durationMs.
+        //
+        // Ejemplo:
+        //
+        // OPEN 418\n
+        // ====================================================
+
         var command =
-            $"OPEN {accessEventId} {OpenDurationMs}\r\n";
+            $"OPEN {accessEventId}\n";
 
         var bytes =
             Encoding.ASCII.GetBytes(
                 command);
 
+
         _logger.LogInformation(
-            "[ESP32] >> OPEN {EventId} {Duration}ms",
-            accessEventId,
-            OpenDurationMs);
+            "[ESP32] >> OPEN {EventId}",
+            accessEventId);
+
+
+        // ====================================================
+        // ENVIAR
+        // ====================================================
 
         await stream.WriteAsync(
             bytes,
@@ -216,11 +305,21 @@ public sealed class Esp32LockService : IEsp32LockService
 
         await stream.FlushAsync(ct);
 
+
+        // ====================================================
+        // ESPERAR ACK
+        // ====================================================
+
         return await ReadResponseAsync(
             stream,
             accessEventId,
             ct);
     }
+
+
+    // ========================================================
+    // LEER RESPUESTA DEL ESP32
+    // ========================================================
 
     private async Task<bool> ReadResponseAsync(
         FileStream stream,
@@ -231,18 +330,23 @@ public sealed class Esp32LockService : IEsp32LockService
             CancellationTokenSource
                 .CreateLinkedTokenSource(ct);
 
+
         timeoutCts.CancelAfter(
             _commandTimeoutMs);
+
 
         var token =
             timeoutCts.Token;
 
+
         var buffer =
             new byte[1];
+
 
         var line =
             new StringBuilder(
                 capacity: 128);
+
 
         try
         {
@@ -253,18 +357,27 @@ public sealed class Esp32LockService : IEsp32LockService
                         buffer.AsMemory(0, 1),
                         token);
 
+
                 if (read <= 0)
                 {
                     continue;
                 }
 
+
                 var c =
                     (char)buffer[0];
 
+
+                // Ignorar CR
                 if (c == '\r')
                 {
                     continue;
                 }
+
+
+                // =================================================
+                // CONSTRUIR LÍNEA
+                // =================================================
 
                 if (c != '\n')
                 {
@@ -280,74 +393,125 @@ public sealed class Esp32LockService : IEsp32LockService
                     continue;
                 }
 
+
                 if (line.Length == 0)
                 {
                     continue;
                 }
+
 
                 var response =
                     line
                         .ToString()
                         .Trim();
 
+
                 line.Clear();
+
 
                 if (response.Length == 0)
                 {
                     continue;
                 }
 
+
                 _logger.LogInformation(
                     "[ESP32] << {Response}",
                     response);
 
-                var expectedOpenPrefix =
-                    $"ACK OPEN {accessEventId} ";
 
-                if (response.StartsWith(
-                    expectedOpenPrefix,
-                    StringComparison.Ordinal))
+                // =================================================
+                // ACK OPEN
+                //
+                // Firmware actual:
+                //
+                // ACK OPEN 418 PULSE_MS=500
+                //
+                // También aceptamos:
+                //
+                // ACK OPEN 418
+                //
+                // para que el protocolo sea robusto.
+                // =================================================
+
+                var expectedOpen =
+                    $"ACK OPEN {accessEventId}";
+
+
+                if (
+                    string.Equals(
+                        response,
+                        expectedOpen,
+                        StringComparison.Ordinal)
+                    ||
+                    response.StartsWith(
+                        expectedOpen + " ",
+                        StringComparison.Ordinal))
                 {
+                    _logger.LogInformation(
+                        "[ESP32] Apertura confirmada para " +
+                        "evento {EventId}.",
+                        accessEventId);
+
                     return true;
                 }
+
+
+                // =================================================
+                // ACK DUPLICATE
+                //
+                // Si el primer OPEN llegó pero el ACK se perdió,
+                // el segundo intento puede responder esto.
+                //
+                // Se considera éxito.
+                // =================================================
 
                 var expectedDuplicate =
                     $"ACK DUPLICATE {accessEventId}";
 
-                if (string.Equals(
-                    response,
-                    expectedDuplicate,
-                    StringComparison.Ordinal))
+
+                if (
+                    string.Equals(
+                        response,
+                        expectedDuplicate,
+                        StringComparison.Ordinal))
                 {
-                    /*
-                     * Éxito idempotente.
-                     *
-                     * Significa que el ESP32 recibió este evento
-                     * en un intento anterior.
-                     */
+                    _logger.LogInformation(
+                        "[ESP32] Evento {EventId} ya había sido " +
+                        "procesado por el ESP32.",
+                        accessEventId);
+
                     return true;
                 }
 
-                if (response.StartsWith(
-                    "ERR ",
-                    StringComparison.Ordinal))
+
+                // =================================================
+                // ERROR DEL FIRMWARE
+                // =================================================
+
+                if (
+                    response.StartsWith(
+                        "ERR ",
+                        StringComparison.Ordinal))
                 {
                     _logger.LogError(
-                        "[ESP32] Firmware rechazó el comando: {Response}",
+                        "[ESP32] Firmware rechazó el comando: " +
+                        "{Response}",
                         response);
 
                     return false;
                 }
 
+
                 /*
-                 * Otros mensajes como:
+                 * Otros mensajes se ignoran mientras esperamos
+                 * el ACK correspondiente:
                  *
-                 * READY
-                 * STATUS
-                 * EVENT AUTO_CLOSE
-                 *
-                 * se ignoran hasta encontrar el ACK correspondiente
-                 * al evento solicitado.
+                 * READY ...
+                 * SAFE_STATE ...
+                 * STATUS ...
+                 * EVENT PUSH_RELEASED
+                 * PONG ...
                  */
             }
         }
@@ -355,12 +519,18 @@ public sealed class Esp32LockService : IEsp32LockService
             when (!ct.IsCancellationRequested)
         {
             _logger.LogWarning(
-                "[ESP32] Timeout esperando ACK del evento {EventId}.",
+                "[ESP32] Timeout esperando ACK del evento " +
+                "{EventId}.",
                 accessEventId);
 
             return false;
         }
     }
+
+
+    // ========================================================
+    // CONFIGURAR PUERTO SERIAL EN LINUX
+    // ========================================================
 
     private async Task ConfigureSerialPortAsync(
         CancellationToken ct)
@@ -375,20 +545,40 @@ public sealed class Esp32LockService : IEsp32LockService
                 CreateNoWindow = true
             };
 
+
         startInfo.ArgumentList.Add("-F");
-        startInfo.ArgumentList.Add(Device);
+
+        startInfo.ArgumentList.Add(
+            Device);
+
 
         startInfo.ArgumentList.Add(
             _baudRate.ToString());
 
+
         startInfo.ArgumentList.Add("cs8");
-        startInfo.ArgumentList.Add("-cstopb");
-        startInfo.ArgumentList.Add("-parenb");
-        startInfo.ArgumentList.Add("-ixon");
-        startInfo.ArgumentList.Add("-ixoff");
-        startInfo.ArgumentList.Add("-crtscts");
-        startInfo.ArgumentList.Add("raw");
-        startInfo.ArgumentList.Add("-echo");
+
+        startInfo.ArgumentList.Add(
+            "-cstopb");
+
+        startInfo.ArgumentList.Add(
+            "-parenb");
+
+        startInfo.ArgumentList.Add(
+            "-ixon");
+
+        startInfo.ArgumentList.Add(
+            "-ixoff");
+
+        startInfo.ArgumentList.Add(
+            "-crtscts");
+
+        startInfo.ArgumentList.Add(
+            "raw");
+
+        startInfo.ArgumentList.Add(
+            "-echo");
+
 
         using var process =
             new Process
@@ -396,18 +586,22 @@ public sealed class Esp32LockService : IEsp32LockService
                 StartInfo = startInfo
             };
 
+
         if (!process.Start())
         {
             throw new InvalidOperationException(
                 "No fue posible ejecutar stty.");
         }
 
+
         using var timeoutCts =
             CancellationTokenSource
                 .CreateLinkedTokenSource(ct);
 
+
         timeoutCts.CancelAfter(
             TimeSpan.FromSeconds(3));
+
 
         try
         {
@@ -430,13 +624,16 @@ public sealed class Esp32LockService : IEsp32LockService
                  */
             }
 
+
             throw new TimeoutException(
                 "Timeout configurando el puerto serial con stty.");
         }
 
+
         var stderr =
             await process.StandardError
                 .ReadToEndAsync();
+
 
         if (process.ExitCode != 0)
         {

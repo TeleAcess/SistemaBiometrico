@@ -1,0 +1,73 @@
+
+============================================================
+TELEACCESS - DEPLOY 20260916_095632
+============================================================
+Proyecto:
+  /home/telematica6a/Proyectos/SistemaBiometrico
+
+Log:
+  /home/telematica6a/Proyectos/SistemaBiometrico/logs/deploy/deploy_20260916_095632.log
+
+============================================================
+1. VALIDANDO PRIVILEGIOS
+============================================================
+OK: sudo disponible.
+
+============================================================
+2. VALIDANDO DOTNET
+============================================================
+10.0.400
+
+============================================================
+3. DETECTANDO PROYECTOS
+============================================================
+API:
+  /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Api/SistemaBiometrico.Api.csproj
+
+CLIENT:
+  /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj
+
+============================================================
+4. VALIDANDO CONFIGURACION BLAZOR
+============================================================
+OK: configuración Blazor .NET 10.
+
+============================================================
+5. PREPARANDO STAGING
+============================================================
+Staging:
+  /home/telematica6a/Proyectos/SistemaBiometrico/publish/.deploy-20260916_095632
+
+============================================================
+6. BUILD API RELEASE
+============================================================
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+  SistemaBiometrico.Api -> /home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Api/bin/Release/net10.0/SistemaBiometrico.Api.dll
+
+Compilación correcta.
+    0 Advertencia(s)
+    0 Errores
+
+Tiempo transcurrido 00:00:13.79
+
+============================================================
+7. BUILD CLIENT RELEASE
+============================================================
+  Determinando los proyectos que se van a restaurar...
+  Todos los proyectos están actualizados para la restauración.
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Security.razor(317,1): warning RZ10012: Found markup element with unexpected name 'TunnelAccessCard'. If this is intended to be a component, add a @using directive for its namespace. [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Program.cs(125,5): error CS0246: El nombre del tipo o del espacio de nombres 'CloudflareTunnelService' no se encontró (¿falta una directiva using o una referencia de ensamblado?) [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Reports.razor(165,18): warning CS0414: El campo 'Reports.cargandoIncidencias' está asignado pero su valor nunca se usa [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Login.razor(222,18): warning CS0414: El campo 'Login.recordar' está asignado pero su valor nunca se usa [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+
+ERROR al compilar.
+
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Security.razor(317,1): warning RZ10012: Found markup element with unexpected name 'TunnelAccessCard'. If this is intended to be a component, add a @using directive for its namespace. [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Reports.razor(165,18): warning CS0414: El campo 'Reports.cargandoIncidencias' está asignado pero su valor nunca se usa [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Pages/Login.razor(222,18): warning CS0414: El campo 'Login.recordar' está asignado pero su valor nunca se usa [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Program.cs(125,5): error CS0246: El nombre del tipo o del espacio de nombres 'CloudflareTunnelService' no se encontró (¿falta una directiva using o una referencia de ensamblado?) [/home/telematica6a/Proyectos/SistemaBiometrico/src/SistemaBiometrico.Client/Application.csproj]
+    3 Advertencia(s)
+    1 Errores
+
+Tiempo transcurrido 00:00:12.40

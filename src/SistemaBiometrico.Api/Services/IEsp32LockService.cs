@@ -6,8 +6,6 @@ public interface IEsp32LockService
 
     string Device { get; }
 
-    int OpenDurationMs { get; }
-
     Task<bool> OpenAsync(
         long accessEventId,
         CancellationToken ct = default);
